@@ -99,6 +99,7 @@ class BPServiceActor implements Runnable {
 
   final BPOfferService bpos;
   
+  private DatanodeRegistration lastEmptyCacheReportRegistration;
   volatile long lastCacheReport = 0;
   private final Scheduler scheduler;
 
@@ -509,13 +510,18 @@ class BPServiceActor implements Runnable {
 
       String bpid = bpos.getBlockPoolId();
       List<Long> blockIds = dn.getFSDataset().getCacheReport(bpid);
-      // Skip cache report
-      if (blockIds.isEmpty()) {
+      DatanodeRegistration registration = bpRegistration;
+      if (blockIds.isEmpty() && lastEmptyCacheReportRegistration == registration) {
         return null;
       }
       long createTime = monotonicNow();
 
-      cmd = bpNamenode.cacheReport(bpRegistration, bpid, blockIds);
+      // A failed RPC may already have updated the NameNode's cached locations.
+      lastEmptyCacheReportRegistration = null;
+      cmd = bpNamenode.cacheReport(registration, bpid, blockIds);
+      if (blockIds.isEmpty()) {
+        lastEmptyCacheReportRegistration = registration;
+      }
       long sendTime = monotonicNow();
       long createCost = createTime - startTime;
       long sendCost = sendTime - createTime;

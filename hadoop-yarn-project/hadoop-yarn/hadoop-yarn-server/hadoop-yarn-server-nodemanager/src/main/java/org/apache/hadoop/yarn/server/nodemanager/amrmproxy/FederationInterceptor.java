@@ -241,6 +241,7 @@ public class FederationInterceptor extends AbstractRequestInterceptor {
    * uamPool.getAllUAMIds().
    */
   private Map<SubClusterId, Long> lastSCResponseTime;
+  private static final long NO_HEARTBEAT = Long.MIN_VALUE;
   private long subClusterTimeOut;
 
   private long lastAMHeartbeatTime;
@@ -468,7 +469,7 @@ public class FederationInterceptor extends AbstractRequestInterceptor {
           nmTokenMapFromRegisterSecondaryCluster.addAll(response.getNMTokensFromPreviousAttempts());
 
           // Set sub-cluster to be timed out initially
-          lastSCResponseTime.put(subClusterId, clock.getTime() - subClusterTimeOut);
+          lastSCResponseTime.put(subClusterId, NO_HEARTBEAT);
 
           // Running containers from secondary RMs
           List<Container> previousAttempts = response.getContainersFromPreviousAttempts();
@@ -1086,7 +1087,7 @@ public class FederationInterceptor extends AbstractRequestInterceptor {
                   amRegistrationRequest);
 
               // Set sub-cluster to be timed out initially
-              lastSCResponseTime.put(subClusterId, clock.getTime() - subClusterTimeOut);
+              lastSCResponseTime.put(subClusterId, NO_HEARTBEAT);
 
               if (response != null && response.getContainersFromPreviousAttempts() != null) {
                 cacheAllocatedContainers(response.getContainersFromPreviousAttempts(),
@@ -1288,7 +1289,7 @@ public class FederationInterceptor extends AbstractRequestInterceptor {
       if (!subClusterId.equals(this.homeSubClusterId) && !this.uamPool.hasUAMId(id)) {
         newSubClusters.add(subClusterId);
         // Set sub-cluster to be timed out initially
-        lastSCResponseTime.put(subClusterId, clock.getTime() - subClusterTimeOut);
+        lastSCResponseTime.put(subClusterId, NO_HEARTBEAT);
       }
     });
 
@@ -1741,7 +1742,11 @@ public class FederationInterceptor extends AbstractRequestInterceptor {
     Set<SubClusterId> timedOutSCs = new HashSet<>();
     for (Map.Entry<SubClusterId, Long> entry : this.lastSCResponseTime
         .entrySet()) {
-      if (entry.getValue() > this.lastAMHeartbeatTime) {
+      if (entry.getValue() == NO_HEARTBEAT) {
+        timedOutSCs.add(entry.getKey());
+        continue;
+      }
+      if (entry.getValue() >= this.lastAMHeartbeatTime) {
         // AM haven't heartbeat to us (and thus we to all SCs) for a long time,
         // should not consider the SC as timed out
         continue;
