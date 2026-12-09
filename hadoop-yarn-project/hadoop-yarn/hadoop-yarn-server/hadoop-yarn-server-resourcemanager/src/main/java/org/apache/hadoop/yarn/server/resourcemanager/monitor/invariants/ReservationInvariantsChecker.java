@@ -40,24 +40,24 @@ public class ReservationInvariantsChecker extends InvariantsChecker {
     Collection<Plan> plans =
         getContext().getReservationSystem().getAllPlans().values();
 
+    for (Plan plan : plans) {
+      checkQueueCount(plan.getQueueName(), plan.getReservationsAtTime(clock.getTime()).size());
+    }
+  }
+
+  /** Compare scheduler queues with the count from a particular plan snapshot. */
+  public void checkQueueCount(String planQueueName, int activeReservations) {
     try {
-      for (Plan plan : plans) {
-        long currReservations =
-            plan.getReservationsAtTime(clock.getTime()).size();
-        long numberReservationQueues = getContext().getScheduler()
-            .getQueueInfo(plan.getQueueName(), true, false).getChildQueues()
-            .size();
-        if (currReservations != numberReservationQueues - 1) {
-          logOrThrow("Number of reservations (" + currReservations
-              + ") does NOT match the number of reservationQueues ("
-              + (numberReservationQueues - 1) + "), while it should.");
-        }
+      int reservationQueues = getScheduler().getQueueInfo(planQueueName, true, false)
+          .getChildQueues().size() - 1;
+      if (activeReservations != reservationQueues) {
+        logOrThrow("Number of reservations (" + activeReservations
+            + ") does NOT match the number of reservationQueues ("
+            + reservationQueues + "), while it should.");
       }
     } catch (IOException io) {
-      throw new InvariantViolationException("Issue during invariant check: ",
-          io);
+      throw new InvariantViolationException("Issue during invariant check: ", io);
     }
-
   }
 
 }

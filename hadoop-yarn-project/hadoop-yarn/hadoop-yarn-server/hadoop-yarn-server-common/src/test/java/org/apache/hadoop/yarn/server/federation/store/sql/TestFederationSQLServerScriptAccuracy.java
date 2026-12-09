@@ -24,7 +24,12 @@ import org.slf4j.LoggerFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.List;
 
 public class TestFederationSQLServerScriptAccuracy extends FederationSQLAccuracyTest {
@@ -46,15 +51,25 @@ public class TestFederationSQLServerScriptAccuracy extends FederationSQLAccuracy
 
   @Test
   public void checkSqlServerScriptAccuracy() throws SQLException {
-    SQLServerFederationStateStore federationStateStore = this.createStateStore();
-    federationStateStore.init(getConf());
+    SQLServerFederationStateStore federationStateStore = (SQLServerFederationStateStore) getStateStore();
+    Connection conn = federationStateStore.getConn();
 
     // get a list of tables
     List<String> tables = federationStateStore.getTables();
     assertEquals(8, tables.size(), "Expected each SQL Server table definition");
-    for (String table : tables) {
-      federationStateStore.getConn().prepareStatement(table).execute();
+    try (Statement ddl = conn.createStatement()) {
+      for (String table : tables) {
+        ddl.execute(table);
+      }
     }
+    Set<String> created = new HashSet<>();
+    try (ResultSet actual = conn.getMetaData().getTables(null, "PUBLIC", "%", new String[]{"TABLE"})) {
+      while (actual.next()) {
+        created.add(actual.getString("TABLE_NAME"));
+      }
+    }
+    assertEquals(Set.of("APPLICATIONSHOMESUBCLUSTER", "MEMBERSHIP", "POLICIES",
+        "RESERVATIONSHOMESUBCLUSTER", "MASTERKEYS", "DELEGATIONTOKENS", "SEQUENCETABLE", "VERSIONS"), created);
 
     LOG.info("FederationStateStore create {} tables.", tables.size());
   }

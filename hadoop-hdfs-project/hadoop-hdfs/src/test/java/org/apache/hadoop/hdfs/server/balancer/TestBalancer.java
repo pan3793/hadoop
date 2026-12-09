@@ -1836,8 +1836,11 @@ public class TestBalancer {
     Configuration conf = new Configuration();
     initConfWithStripe(conf);
     NameNodeConnector.setWrite2IdFile(true);
-    doTestBalancerWithStripedFile(conf);
-    NameNodeConnector.setWrite2IdFile(false);
+    try {
+      doTestBalancerWithStripedFile(conf);
+    } finally {
+      NameNodeConnector.setWrite2IdFile(false);
+    }
   }
 
   @Test
@@ -1925,8 +1928,11 @@ public class TestBalancer {
     Configuration conf = new Configuration();
     initConfWithStripe(conf);
     NameNodeConnector.setWrite2IdFile(true);
-    doTestBalancerWithExcludeListWithStripedFile(conf);
-    NameNodeConnector.setWrite2IdFile(false);
+    try {
+      doTestBalancerWithExcludeListWithStripedFile(conf);
+    } finally {
+      NameNodeConnector.setWrite2IdFile(false);
+    }
   }
 
   private void doTestBalancerWithExcludeListWithStripedFile(Configuration conf) throws Exception {

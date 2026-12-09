@@ -967,6 +967,11 @@ public class TestRouterWebServicesREST {
   public void testUpdateAppPriorityXML() throws Exception {
 
     String appId = submitApplication(PRIORITY_PROBE_APP);
+    String statePath = RM_WEB_SERVICE_PATH + format(APPS_APPID_STATE, appId);
+    LambdaTestUtils.eventually(APP_STATE_TIMEOUT_MS, 20, () -> {
+      String state = performGetCall(rmAddress, statePath, AppState.class, null, null).getState();
+      assertTrue("ACCEPTED".equals(state) || "RUNNING".equals(state), state);
+    });
 
     // Test with a wrong HTTP method
     Response badResponse = performCall(
@@ -1601,7 +1606,12 @@ public class TestRouterWebServicesREST {
     WebTarget toRM = clientToRouter.target(rmAddress)
         .path(RM_WEB_SERVICE_PATH + APPS);
 
-    toRM.request(APPLICATION_XML).post(Entity.entity(context, APPLICATION_XML), Response.class);
+    try (Response response = toRM.request(APPLICATION_XML)
+        .post(Entity.entity(context, APPLICATION_XML), Response.class)) {
+      assertEquals(SC_ACCEPTED, response.getStatus());
+    } finally {
+      clientToRouter.close();
+    }
 
     return appId;
   }

@@ -1304,6 +1304,9 @@ public class TestDFSClientRetries {
       CompletableFuture<Thread> stubOwner = new CompletableFuture<>();
       doAnswer(new SleepFixedTimeAnswer(1500, testLatch)).when(spyNN).complete(
           anyString(), anyString(), any(ExtendedBlock.class), anyLong());
+      Mockito.doThrow(new SocketTimeoutException()).when(spyNN)
+          .renewLease(anyString(), any());
+      stubOwner.complete(Thread.currentThread());
       DFSClient client = new DFSClient(null, spyNN, conf, null);
       // Get hold of the lease renewer instance used by the client
       LeaseRenewer leaseRenewer = client.getLeaseRenewer();
@@ -1312,19 +1315,8 @@ public class TestDFSClientRetries {
 
       out1.write(new byte[256]);
 
-      Thread closeThread = new Thread(() -> {
-        try {
-          Mockito.doThrow(new SocketTimeoutException()).when(spyNN)
-              .renewLease(Mockito.anyString(), any());
-          stubOwner.complete(Thread.currentThread());
-        } catch (Throwable t) {
-          stubOwner.completeExceptionally(t);
-        }
-      }, "renewLease-stubbing-worker");
-      closeThread.start();
-      // Finish registration before close can issue its first addBlock call.
       Thread registeredBy = stubOwner.get(10, TimeUnit.SECONDS);
-      //2. trigger get DFSOutputStream lock
+      // Closing the stream must release the waiting lease renewer.
       out1.close();
       assertSame(Thread.currentThread(), registeredBy,
           "renewLease must be stubbed on the fixture thread");

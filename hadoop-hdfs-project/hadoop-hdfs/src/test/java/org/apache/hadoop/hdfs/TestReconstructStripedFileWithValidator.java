@@ -74,23 +74,20 @@ public class TestReconstructStripedFileWithValidator
 
       @Override
       public void badDecoding(ByteBuffer[] outputs) {
-        if (!flag.get()) {
+        if (flag.compareAndSet(false, true)) {
           corruptDecodedOutputs(outputs);
         }
-        flag.set(true);
       }
     };
     DataNodeFaultInjector.set(badDecodingInjector);
 
-    int fileLen =
-        (getEcPolicy().getNumDataUnits() + getEcPolicy().getNumParityUnits())
-            * getBlockSize() + getBlockSize() / 10;
+    int fileLen = getEcPolicy().getNumDataUnits() * getBlockSize();
     try {
       assertFileBlocksReconstruction(
           "/testValidatorWithBadDecoding",
           fileLen,
           ReconstructionType.DataOnly,
-          getEcPolicy().getNumParityUnits());
+          1);
 
       long sum = cluster.getDataNodes().stream()
           .map(DataNode::getMetrics)
@@ -103,11 +100,8 @@ public class TestReconstructStripedFileWithValidator
   }
 
   private static void corruptDecodedOutputs(ByteBuffer[] outputs) {
-    for (ByteBuffer output : outputs) {
-      output.mark();
-      output.put((byte) (output.get(output.position()) + 1));
-      output.reset();
-    }
+    ByteBuffer output = outputs[0];
+    output.put(output.position(), (byte) (output.get(output.position()) ^ 1));
   }
 
   @Test

@@ -211,8 +211,11 @@ public abstract class AbstractSchedulerPlanFollower implements PlanFollower {
     }
     LOG.info("Finished iteration of plan follower edit policy for plan: "
         + planQueueName);
-    // Extension: update plan with app states,
-    // useful to support smart replanning
+    onPlanSynchronized(planQueueName, numRes);
+  }
+
+  /** Invoked with the active count from the same plan step applied to the scheduler. */
+  protected void onPlanSynchronized(String planQueueName, int activeReservations) {
   }
 
   protected String getReservationIdFromQueueName(String resQueueName) {

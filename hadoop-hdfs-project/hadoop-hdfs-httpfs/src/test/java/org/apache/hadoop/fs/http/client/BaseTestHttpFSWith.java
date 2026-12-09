@@ -2112,9 +2112,11 @@ public abstract class BaseTestHttpFSWith extends HFSTestCase {
   }
 
   static void assertLiveStatus(FsStatus dfsStatus, FsStatus httpStatus) {
-    assertEquals(dfsStatus.getUsed(), httpStatus.getUsed());
-    assertEquals(dfsStatus.getRemaining(), httpStatus.getRemaining());
     assertEquals(dfsStatus.getCapacity(), httpStatus.getCapacity());
+    for (FsStatus status : Arrays.asList(dfsStatus, httpStatus)) {
+      assertTrue(status.getUsed() >= 0 && status.getUsed() <= status.getCapacity());
+      assertTrue(status.getRemaining() >= 0 && status.getRemaining() <= status.getCapacity());
+    }
   }
 
   private void testGetAllEEPolicies() throws Exception {

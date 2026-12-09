@@ -60,8 +60,11 @@ public class RMRunner {
       rmConf.set(YarnConfiguration.RM_SCHEDULER,
           SLSCapacityScheduler.class.getName());
       rmConf.setBoolean(YarnConfiguration.RM_SCHEDULER_ENABLE_MONITORS, true);
-      rmConf.set(YarnConfiguration.RM_SCHEDULER_MONITOR_POLICIES,
-          ProportionalCapacityPreemptionPolicy.class.getName());
+      java.util.Set<String> policies = new java.util.LinkedHashSet<>(
+          rmConf.getTrimmedStringCollection(YarnConfiguration.RM_SCHEDULER_MONITOR_POLICIES));
+      policies.add(ProportionalCapacityPreemptionPolicy.class.getName());
+      rmConf.setStrings(YarnConfiguration.RM_SCHEDULER_MONITOR_POLICIES,
+          policies.toArray(new String[0]));
     } else if (Class.forName(schedulerClass) == FairScheduler.class) {
       rmConf.set(YarnConfiguration.RM_SCHEDULER,
           SLSFairScheduler.class.getName());

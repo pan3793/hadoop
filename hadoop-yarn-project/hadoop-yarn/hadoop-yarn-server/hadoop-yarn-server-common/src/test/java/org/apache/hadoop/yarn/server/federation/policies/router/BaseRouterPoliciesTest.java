@@ -223,6 +223,13 @@ public abstract class BaseRouterPoliciesTest
 
     // Update ReservationHomeSubCluster
     List<SubClusterId> subClusterIds = new ArrayList<>(activeSubClusters.keySet());
+    if (routerPolicy instanceof PriorityRouterPolicy) {
+      subClusterIds.removeIf(id -> getPolicyInfo().getRouterPolicyWeights()
+          .getOrDefault(new SubClusterIdInfo(id), 0.0f) <= 0.0f);
+      if (subClusterIds.size() > 1) {
+        subClusterIds.remove(chosen);
+      }
+    }
     SubClusterId chosen2 = subClusterIds.get(this.getRand().nextInt(subClusterIds.size()));
     ReservationHomeSubCluster subCluster2 =
         ReservationHomeSubCluster.newInstance(resReq.getReservationId(), chosen2);

@@ -27,6 +27,9 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 
 import java.io.File;
+import org.apache.hadoop.yarn.server.resourcemanager.reservation.CapacitySchedulerPlanFollower;
+import org.apache.hadoop.yarn.server.resourcemanager.reservation.FairSchedulerPlanFollower;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacityScheduler;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -68,6 +71,40 @@ public abstract class BaseSLSRunnerTest {
   private static final class MonitorResult {
     private final AtomicReference<Throwable> failure = new AtomicReference<>();
     private volatile boolean completed;
+    private volatile boolean monitorInvoked;
+    private volatile boolean observedReservations;
+    private volatile ReservationInvariantsChecker reservationChecker;
+
+    void checkReconciledPlan(String queue, int activeReservations) {
+      try {
+        reservationChecker.checkQueueCount(queue, activeReservations);
+        if (activeReservations > 0) {
+          observedReservations = true;
+        }
+        completed = true;
+      } catch (RuntimeException | Error e) {
+        failure.compareAndSet(null, e);
+        throw e;
+      }
+    }
+  }
+
+  public static class CheckingCapacityPlanFollower extends CapacitySchedulerPlanFollower {
+    private final MonitorResult result = currentResult;
+
+    @Override
+    protected void onPlanSynchronized(String queue, int activeReservations) {
+      result.checkReconciledPlan(queue, activeReservations);
+    }
+  }
+
+  public static class CheckingFairPlanFollower extends FairSchedulerPlanFollower {
+    private final MonitorResult result = currentResult;
+
+    @Override
+    protected void onPlanSynchronized(String queue, int activeReservations) {
+      result.checkReconciledPlan(queue, activeReservations);
+    }
   }
 
   /** SchedulingMonitor catches policy errors; record them for the JUnit thread. */
@@ -83,11 +120,18 @@ public abstract class BaseSLSRunnerTest {
         checker = new ReservationInvariantsChecker();
       }
       checker.init(conf, context, scheduler);
+      if (checker instanceof ReservationInvariantsChecker) {
+        result.reservationChecker = (ReservationInvariantsChecker) checker;
+      }
     }
 
     @Override
     public void editSchedule() {
       try {
+        result.monitorInvoked = true;
+        if (checker instanceof ReservationInvariantsChecker) {
+          return;
+        }
         checker.editSchedule();
         result.completed = true;
       } catch (RuntimeException | Error e) {
@@ -111,6 +155,10 @@ public abstract class BaseSLSRunnerTest {
     if (result != null && result.failure.get() != null) {
       throw new AssertionError("Scheduled invariant failed", result.failure.get());
     }
+  }
+
+  protected SLSRunner createRunner(Configuration conf) throws Exception {
+    return new SLSRunner(conf);
   }
 
   @BeforeEach
@@ -170,6 +218,7 @@ public abstract class BaseSLSRunnerTest {
     if (ongoingInvariantFile != null) {
       conf.set(YarnConfiguration.RM_SCHEDULER_MONITOR_POLICIES,
           MetricsInvariantChecker.class.getCanonicalName());
+      conf.setBoolean(YarnConfiguration.RM_SCHEDULER_ENABLE_MONITORS, true);
       conf.set(MetricsInvariantChecker.INVARIANTS_FILE, ongoingInvariantFile);
       conf.setBoolean(MetricsInvariantChecker.THROW_ON_VIOLATION, true);
     }
@@ -180,9 +229,14 @@ public abstract class BaseSLSRunnerTest {
       result = new MonitorResult();
       currentResult = result;
       conf.set(CHECKER, checker);
+      if (checker.equals(ReservationInvariantsChecker.class.getName())) {
+        conf.set(YarnConfiguration.RM_RESERVATION_SYSTEM_PLAN_FOLLOWER,
+            CapacityScheduler.class.getName().equals(schedulerType)
+                ? CheckingCapacityPlanFollower.class.getName() : CheckingFairPlanFollower.class.getName());
+      }
       conf.set(YarnConfiguration.RM_SCHEDULER_MONITOR_POLICIES, RecordingInvariantPolicy.class.getName());
     }
-    sls = new SLSRunner(conf);
+    sls = createRunner(conf);
     sls.run(args);
 
     // wait for timeout seconds before stop, unless there is an uncaught
@@ -201,6 +255,11 @@ public abstract class BaseSLSRunnerTest {
       timeout--;
     }
     if (result != null) {
+      if (result.reservationChecker != null) {
+        Assertions.assertTrue(result.observedReservations,
+            "No accepted reservation was checked against a scheduler queue");
+      }
+      Assertions.assertTrue(result.monitorInvoked, "Configured invariant monitor never ran: " + checker);
       Assertions.assertTrue(result.completed, "Configured invariant checker never completed: " + checker);
     }
     shutdownHookInvariantCheck();

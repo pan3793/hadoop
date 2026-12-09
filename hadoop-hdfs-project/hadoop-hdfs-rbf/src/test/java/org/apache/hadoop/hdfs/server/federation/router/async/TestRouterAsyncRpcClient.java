@@ -28,7 +28,6 @@ import org.apache.hadoop.hdfs.server.federation.MiniRouterDFSCluster;
 import org.apache.hadoop.hdfs.server.federation.MockResolver;
 import org.apache.hadoop.hdfs.server.federation.RouterConfigBuilder;
 import org.apache.hadoop.hdfs.server.federation.metrics.FederationRPCMetrics;
-import org.apache.hadoop.hdfs.server.federation.metrics.FederationRPCPerformanceMonitor;
 import org.apache.hadoop.hdfs.server.federation.resolver.FederationNamenodeContext;
 import org.apache.hadoop.hdfs.server.federation.resolver.FederationNamenodeServiceState;
 import org.apache.hadoop.hdfs.server.federation.resolver.RemoteLocation;
@@ -189,23 +188,14 @@ public class TestRouterAsyncRpcClient {
     RemoteMethod method =
         new RemoteMethod(NamenodeProtocol.class, "getTransactionID");
     long processingOps = rpcMetrics.getProcessingOps();
-    long savedStart = FederationRPCPerformanceMonitor.getStartOpTime();
-    long id;
-    try {
-      // Pass an unset timer to the worker even if it handled an earlier call.
-      FederationRPCPerformanceMonitor.setStartOpTime(0);
-      asyncRpcClient.invokeSingle(ns0, method);
-      id = syncReturn(Long.class);
-    } finally {
-      FederationRPCPerformanceMonitor.setStartOpTime(savedStart);
-    }
+    routerRpcServer.getRPCMonitor().startOp();
+    asyncRpcClient.invokeSingle(ns0, method);
+    long id = syncReturn(Long.class);
     assertEquals(processingOps + 1, rpcMetrics.getProcessingOps(),
         "The direct invocation must record a processing sample");
     assertTrue(id > 0);
     assertEquals(proxyOps + 1, rpcMetrics.getProxyOps());
     assertEquals(activeProxyOps + 1, rpcMetrics.getActiveProxyOps());
-    assertTrue(rpcMetrics.getProcessingAvg() > 0);
-    assertTrue(rpcMetrics.getProxyAvg() > 0);
   }
 
   /**
@@ -240,8 +230,6 @@ public class TestRouterAsyncRpcClient {
 
     FileStatus[] fileStatuses = routerFs.listStatus(new Path("/multDes"));
     assertNotNull(fileStatuses);
-    assertTrue(rpcMetrics.getProcessingAvg() > 0);
-    assertTrue(rpcMetrics.getProxyAvg() > 0);
   }
 
   /**

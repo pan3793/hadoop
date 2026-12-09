@@ -54,6 +54,7 @@ import org.apache.hadoop.yarn.api.records.Resource;
 import org.apache.hadoop.yarn.api.records.ResourceInformation;
 import org.apache.hadoop.yarn.exceptions.YarnException;
 import org.apache.hadoop.yarn.sls.appmaster.AMSimulator;
+import org.apache.hadoop.yarn.server.resourcemanager.ResourceManager;
 import org.apache.hadoop.yarn.sls.conf.SLSConfiguration;
 import org.apache.hadoop.yarn.sls.nodemanager.NMSimulator;
 import org.apache.hadoop.yarn.sls.scheduler.SchedulerWrapper;
@@ -212,9 +213,13 @@ public class SLSRunner extends Configured implements Tool {
     printSimulationInfo();
     // blocked until all nodes RUNNING
     nmRunner.waitForNodesRunning();
+    onNodesReady(rmRunner.getRm());
     // starting the runner once everything is ready to go,
     runner.start();
   }
+
+  /** Called after node registration and before the first simulated application runs. */
+  protected void onNodesReady(ResourceManager rm) throws InterruptedException { }
 
   /**
    * Enables DNS Caching based on config. If DNS caching is enabled, then set

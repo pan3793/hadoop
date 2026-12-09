@@ -105,8 +105,8 @@ public class TestReplaceDatanodeFailureReplication {
         DFSOutputStream dfsOut = (DFSOutputStream) out.getWrappedStream();
         DatanodeInfo[] pipeline = dfsOut.getPipeline();
         Assertions.assertEquals(REPLICATION, pipeline.length);
-        cluster.stopDataNode(0);
-        cluster.stopDataNode(0);
+        Assertions.assertNotNull(cluster.stopDataNode(pipeline[0].getXferAddr()));
+        Assertions.assertNotNull(cluster.stopDataNode(pipeline[1].getXferAddr()));
         Assertions.assertEquals(pipeline[2].getXferAddr(),
             cluster.getDataNodes().get(0).getDatanodeId().getXferAddr(),
             "the last pipeline member must survive");

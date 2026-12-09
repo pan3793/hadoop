@@ -116,6 +116,8 @@ public class TestViewFileSystemHdfs extends ViewFileSystemBaseTest {
     cluster.waitClusterUp();
     
     fHdfs = cluster.getFileSystem(0);
+    ((DistributedFileSystem) fHdfs).getClient().setKeyProvider(
+        cluster.getNameNode(0).getNamesystem().getProvider());
     fHdfs2 = cluster.getFileSystem(1);
     fHdfs.getConf().set(CommonConfigurationKeys.FS_DEFAULT_NAME_KEY,
         FsConstants.VIEWFS_URI.toString());

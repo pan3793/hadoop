@@ -83,6 +83,7 @@ public abstract class SchedulerMetrics {
   private Configuration conf;
   private ScheduledExecutorService pool;
   private SLSWebApp web;
+  private CsvReporter csvReporter;
 
   // metrics
   private String metricsOutputDir;
@@ -529,12 +530,12 @@ public abstract class SchedulerMetrics {
     if(!dir.exists() && !dir.mkdirs()) {
       LOG.error("Cannot create directory {}", dir.getAbsoluteFile());
     }
-    final CsvReporter reporter = CsvReporter.forRegistry(metrics)
+    csvReporter = CsvReporter.forRegistry(metrics)
         .formatFor(Locale.US)
         .convertRatesTo(TimeUnit.SECONDS)
         .convertDurationsTo(TimeUnit.MILLISECONDS)
         .build(new File(metricsOutputDir + "/metrics"));
-    reporter.start(timeIntervalMS, TimeUnit.MILLISECONDS);
+    csvReporter.start(timeIntervalMS, TimeUnit.MILLISECONDS);
   }
 
   boolean isRunning() {
@@ -598,6 +599,9 @@ public abstract class SchedulerMetrics {
 
   void tearDown() throws Exception {
     setRunning(false);
+    if (csvReporter != null) {
+      csvReporter.stop();
+    }
     LOG.info("Scheduler Metrics tears down");
     if (metricsLogBW != null)  {
       metricsLogBW.write("]");

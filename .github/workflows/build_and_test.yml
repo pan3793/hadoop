@@ -1,62 +1,60 @@
-#
-# Licensed to the Apache Software Foundation (ASF) under one
-# or more contributor license agreements.  See the NOTICE file
-# distributed with this work for additional information
-# regarding copyright ownership.  The ASF licenses this file
-# to you under the Apache License, Version 2.0 (the
-# "License"); you may not use this file except in compliance
-# with the License.  You may obtain a copy of the License at
-#
-#   http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing,
-# software distributed under the License is distributed on an
-# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
-# KIND, either express or implied.  See the License for the
-# specific language governing permissions and limitations
-# under the License.
-#
+name: Excluded test validation
 
-name: "Build"
-
-# Security: write privileges are safe since this is triggered
-# only by `push` or `workflow_dispatch` (both imply user has write access).
-#
-# fork_ci_status.yml mirrors this workflow's runs in a contributor's fork as
-# the "Build" check on their upstream PR. `workflow_dispatch` lets the
-# contributor rerun it on the PR branch without pushing a new commit. GitHub
-# only offers the dispatch once the fork's default branch contains this
-# version of the workflow, so the contributor must sync their fork's trunk
-# first. See .github/pr-build-check.md.
 on:
   push:
-    branches:
-      - "**"
-  workflow_dispatch:
+    branches: [gha-excluded-tests-20261209]
+
+permissions:
+  contents: read
+  packages: read
 
 jobs:
-  default:
-    permissions:
-      packages: write
-    name: Run
-    uses: ./.github/workflows/tmpl_build_and_test.yml
-
-  rockylinux-8-java21-build-only:
-    permissions:
-      packages: write
-    name: Run
-    uses: ./.github/workflows/tmpl_build_and_test.yml
-    with:
-      java: 21
-      os: rockylinux_8
-      jobs: '[ "build-only" ]'
-
-  debian-13-java25-build-only:
-    permissions:
-      packages: write
-    name: Run
-    uses: ./.github/workflows/tmpl_build_and_test.yml
-    with:
-      java: 25
-      os: debian_13
-      jobs: '[ "build-only" ]'
+  selected:
+    if: github.repository == 'pan3793/hadoop'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 85
+    container:
+      image: ghcr.io/pan3793/gha-build-ubuntu_24@sha256:a27bd18f1dfac42c6e291a7c4a90039121cabe9321964a3ac82454669a289ef4
+      options: --user 1001
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 3
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: zulu
+          java-version: '17'
+          cache: maven
+      - name: Build prerequisites with the original behavior
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git restore --source HEAD^ -- hadoop-hdfs-project hadoop-tools hadoop-yarn-project
+          python3 .github/gha-tests/selected-validation.py build before
+      - name: Check the original suite guards and HttpFS assertion handler
+        shell: bash
+        run: |
+          files=(hadoop-hdfs-project/hadoop-hdfs-httpfs/src/test/java/org/apache/hadoop/test/TestExceptionHelper.java
+                 hadoop-tools/hadoop-sls/src/test/java/org/apache/hadoop/yarn/sls/BaseSLSRunnerTest.java
+                 hadoop-yarn-project/hadoop-yarn/hadoop-yarn-server/hadoop-yarn-server-resourcemanager/src/test/java/org/apache/hadoop/yarn/server/resourcemanager/monitor/invariants/TestMetricsInvariantChecker.java)
+          git restore --source HEAD~2 -- "${files[@]}"
+          python3 .github/gha-tests/selected-validation.py test stock
+          git restore --source HEAD^ -- "${files[@]}"
+      - name: Exercise the failure conditions
+        run: python3 .github/gha-tests/selected-validation.py test before
+      - name: Build the candidate fixes
+        run: |
+          git restore --source HEAD -- hadoop-hdfs-project hadoop-tools hadoop-yarn-project
+          python3 .github/gha-tests/selected-validation.py build after
+      - name: Exercise the fixes and selected historical exclusions
+        run: python3 .github/gha-tests/selected-validation.py test after
+      - name: Check observed outcomes
+        if: always()
+        run: python3 .github/gha-tests/selected-validation.py check
+      - name: Upload test counts and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: selected-test-evidence
+          path: selected-evidence
+          retention-days: 7

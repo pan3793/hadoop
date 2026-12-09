@@ -179,10 +179,11 @@ public class TestWebApp {
   void testCreateWithBindAddressNonZeroPort() throws IOException {
     WebApp first = WebApps.$for(this).at("0.0.0.0:0").start();
     int port = first.getListenerAddress().getPort();
-    assertThrows(WebAppException.class, () -> {
-      WebApps.$for(this).at("0.0.0.0:" + port).start().stop();
+    try {
+      assertThrows(WebAppException.class, () -> WebApps.$for(this).at("0.0.0.0:" + port).start().stop());
+    } finally {
       first.stop();
-    });
+    }
     try (ServerSocket listener = new ServerSocket(port)) {
       assertEquals(port, listener.getLocalPort());
     }
@@ -192,10 +193,11 @@ public class TestWebApp {
   void testCreateWithNonZeroPort() throws IOException {
     WebApp first = WebApps.$for(this).at(0).start();
     int port = first.getListenerAddress().getPort();
-    assertThrows(WebAppException.class, () -> {
-      WebApps.$for(this).at(port).start().stop();
+    try {
+      assertThrows(WebAppException.class, () -> WebApps.$for(this).at(port).start().stop());
+    } finally {
       first.stop();
-    });
+    }
     try (ServerSocket listener = new ServerSocket(port)) {
       assertEquals(port, listener.getLocalPort());
     }

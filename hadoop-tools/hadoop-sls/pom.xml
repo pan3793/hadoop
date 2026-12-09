@@ -176,6 +176,28 @@
 
   <profiles>
     <profile>
+      <id>invariant-test-engine</id>
+      <activation>
+        <property>
+          <name>!withoutInvariantEngine</name>
+        </property>
+      </activation>
+      <dependencies>
+        <dependency>
+          <groupId>org.openjdk.nashorn</groupId>
+          <artifactId>nashorn-core</artifactId>
+          <version>15.4</version>
+          <scope>test</scope>
+        </dependency>
+        <dependency>
+          <groupId>org.ow2.asm</groupId>
+          <artifactId>asm</artifactId>
+          <version>7.3.1</version>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+    </profile>
+    <profile>
       <id>dist</id>
       <activation>
         <activeByDefault>false</activeByDefault>

@@ -20,9 +20,15 @@ package org.apache.hadoop.yarn.sls;
 
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.concurrent.TimeoutException;
 
 import org.apache.hadoop.conf.Configuration;
+import org.apache.hadoop.test.GenericTestUtils;
+import org.apache.hadoop.yarn.api.records.Resource;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
+import org.apache.hadoop.yarn.server.resourcemanager.ResourceManager;
+import org.apache.hadoop.yarn.server.resourcemanager.reservation.Plan;
+import org.apache.hadoop.yarn.util.resource.Resources;
 import org.apache.hadoop.yarn.server.resourcemanager.monitor.invariants.InvariantsChecker;
 import org.apache.hadoop.yarn.server.resourcemanager.monitor.invariants.ReservationInvariantsChecker;
 import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacityScheduler;
@@ -39,6 +45,24 @@ import net.jcip.annotations.NotThreadSafe;
  */
 @NotThreadSafe
 public class TestReservationSystemInvariants extends BaseSLSRunnerTest {
+
+  @Override
+  protected SLSRunner createRunner(Configuration conf) throws Exception {
+    return new SLSRunner(conf) {
+      @Override
+      protected void onNodesReady(ResourceManager rm) throws InterruptedException {
+        Plan plan = rm.getRMContext().getReservationSystem().getPlan("root.sls_queue_1");
+        // syn.json (seed 2) requests up to seven reducers at 2048 MB and two cores each.
+        Resource largestGang = Resource.newInstance(14_336, 14);
+        try {
+          GenericTestUtils.waitFor(() -> Resources.fitsIn(largestGang, plan.getTotalCapacity()),
+              50, 10_000, "The reservation plan must have enough capacity for the seeded trace");
+        } catch (TimeoutException e) {
+          throw new AssertionError(e);
+        }
+      }
+    };
+  }
 
   public static Collection<Object[]> data() {
     // Test with both schedulers, and all three trace types

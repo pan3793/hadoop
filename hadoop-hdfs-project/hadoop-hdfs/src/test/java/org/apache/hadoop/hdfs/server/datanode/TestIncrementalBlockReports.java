@@ -17,6 +17,7 @@
  */
 package org.apache.hadoop.hdfs.server.datanode;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,11 +29,11 @@ import static org.mockito.Mockito.times;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Collections;
 import java.util.List;
+import java.util.TreeMap;
 import java.util.concurrent.Phaser;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 
 import org.apache.hadoop.fs.FileSystem;
 import org.apache.hadoop.fs.Path;
@@ -239,6 +240,35 @@ public class TestIncrementalBlockReports {
     }
   }
 
+  private static int receivedBlocks(InvocationOnMock report) {
+    int count = 0;
+    for (StorageReceivedDeletedBlocks storage :
+        report.getArgument(2, StorageReceivedDeletedBlocks[].class)) {
+      for (ReceivedDeletedBlockInfo block : storage.getBlocks()) {
+        if (block.getStatus() == BlockStatus.RECEIVED_BLOCK) {
+          count++;
+        }
+      }
+    }
+    return count;
+  }
+
+  private static List<InvocationOnMock> takeReports(List<InvocationOnMock> reports) {
+    synchronized (reports) {
+      List<InvocationOnMock> snapshot = new ArrayList<>(reports);
+      reports.clear();
+      return snapshot;
+    }
+  }
+
+  private static void replayReports(List<InvocationOnMock> snapshot, int expectedReceived) {
+    assertEquals(expectedReceived, snapshot.stream()
+        .mapToInt(TestIncrementalBlockReports::receivedBlocks).sum());
+    for (InvocationOnMock report : snapshot) {
+      assertDoesNotThrow(report::callRealMethod);
+    }
+  }
+
   @Test
   public void testIBRRaceCondition() throws Exception {
     cluster.shutdown();
@@ -257,13 +287,14 @@ public class TestIncrementalBlockReports {
       NameNode nn2 = cluster.getNameNode(1);
       BlockManager bm2 = nn2.getNamesystem().getBlockManager();
       FileSystem fs = HATestUtil.configureFailoverFs(cluster, conf);
-      List<InvocationOnMock> ibrsToStandby = new ArrayList<>();
+      List<InvocationOnMock> ibrsToStandby = Collections.synchronizedList(new ArrayList<>());
       List<DatanodeProtocolClientSideTranslatorPB> spies = new ArrayList<>();
       Phaser ibrPhaser = new Phaser(1);
       for (DataNode dn : cluster.getDataNodes()) {
         DatanodeProtocolClientSideTranslatorPB nnSpy =
             InternalDataNodeTestUtils.spyOnBposToNN(dn, nn2);
         doAnswer((inv) -> {
+          ibrsToStandby.add(inv);
           for (StorageReceivedDeletedBlocks srdb :
               inv.getArgument(2, StorageReceivedDeletedBlocks[].class)) {
             for (ReceivedDeletedBlockInfo block : srdb.getBlocks()) {
@@ -290,19 +321,11 @@ public class TestIncrementalBlockReports {
       // SNN has caught up to the latest edit log so we send the IBRs to SNN
       int phase = ibrPhaser.arrive();
       ibrPhaser.awaitAdvanceInterruptibly(phase, 60, TimeUnit.SECONDS);
-      assertFalse(ibrsToStandby.isEmpty(), "Expected captured incremental block reports");
-      for (InvocationOnMock sendIBRs : ibrsToStandby) {
-        try {
-          sendIBRs.callRealMethod();
-        } catch (Throwable t) {
-          LOG.error("Exception thrown while calling sendIBRs: ", t);
-        }
-      }
+      replayReports(takeReports(ibrsToStandby), 9);
 
       GenericTestUtils.waitFor(() -> bm2.getPendingDataNodeMessageCount() == 0,
           1000, 30000,
           "There should be 0 pending DN messages");
-      ibrsToStandby.clear();
       // We need to trigger another edit log roll so that the pendingDNMessages
       // are processed.
       ibrPhaser.bulkRegister(6);
@@ -310,16 +333,9 @@ public class TestIncrementalBlockReports {
       DFSTestUtil.appendFile(fs, TEST_FILE_PATH, TEST_FILE_DATA);
       phase = ibrPhaser.arrive();
       ibrPhaser.awaitAdvanceInterruptibly(phase, 60, TimeUnit.SECONDS);
-      assertFalse(ibrsToStandby.isEmpty(), "Expected captured incremental block reports");
-      for (InvocationOnMock sendIBRs : ibrsToStandby) {
-        try {
-          sendIBRs.callRealMethod();
-        } catch (Throwable t) {
-          LOG.error("Exception thrown while calling sendIBRs: ", t);
-        }
-      }
-      ibrsToStandby.clear();
+      replayReports(takeReports(ibrsToStandby), 6);
       ibrPhaser.arriveAndDeregister();
+      HATestUtil.waitForStandbyToCatchUp(nn1, nn2);
       GenericTestUtils.waitFor(() -> bm2.getPendingDataNodeMessageCount() == 0,
           1000, 30000,
           "There should be 0 pending DN messages");
@@ -359,20 +375,18 @@ public class TestIncrementalBlockReports {
       NameNode nn2 = cluster.getNameNode(1);
       BlockManager bm2 = nn2.getNamesystem().getBlockManager();
       FileSystem fs = HATestUtil.configureFailoverFs(cluster, conf);
-      List<InvocationOnMock> ibrsToStandby = new ArrayList<>();
+      List<InvocationOnMock> ibrsToStandby = Collections.synchronizedList(new ArrayList<>());
       List<DatanodeProtocolClientSideTranslatorPB> spies = new ArrayList<>();
       Phaser ibrPhaser = new Phaser(1);
       for (DataNode dn : cluster.getDataNodes()) {
         DatanodeProtocolClientSideTranslatorPB nnSpy =
             InternalDataNodeTestUtils.spyOnBposToNN(dn, nn2);
         doAnswer((inv) -> {
-          for (StorageReceivedDeletedBlocks srdb :
-              inv.getArgument(2, StorageReceivedDeletedBlocks[].class)) {
-            for (ReceivedDeletedBlockInfo block : srdb.getBlocks()) {
-              if (block.getStatus().equals(BlockStatus.RECEIVED_BLOCK)) {
-                ibrsToStandby.add(inv);
-                ibrPhaser.arriveAndDeregister();
-              }
+          int count = receivedBlocks(inv);
+          if (count > 0) {
+            ibrsToStandby.add(inv);
+            for (int i = 0; i < count; i++) {
+              ibrPhaser.arriveAndDeregister();
             }
           }
           return null;
@@ -393,18 +407,11 @@ public class TestIncrementalBlockReports {
       // SNN has caught up to the latest edit log so we send the IBRs to SNN
       int phase = ibrPhaser.arrive();
       ibrPhaser.awaitAdvanceInterruptibly(phase, 60, TimeUnit.SECONDS);
-      for (InvocationOnMock sendIBRs : ibrsToStandby) {
-        try {
-          sendIBRs.callRealMethod();
-        } catch (Throwable t) {
-          LOG.error("Exception thrown while calling sendIBRs: ", t);
-        }
-      }
+      replayReports(takeReports(ibrsToStandby), 9);
 
       GenericTestUtils.waitFor(() -> bm2.getPendingDataNodeMessageCount() == 0,
           1000, 30000,
           "There should be 0 pending DN messages");
-      ibrsToStandby.clear();
       ibrPhaser.arriveAndDeregister();
       ExtendedBlock block = DFSTestUtil.getFirstBlock(fs, TEST_FILE_PATH);
       HATestUtil.waitForStandbyToCatchUp(nn1, nn2);
@@ -442,9 +449,7 @@ public class TestIncrementalBlockReports {
       NameNode nn2 = cluster.getNameNode(1);
       BlockManager bm2 = nn2.getNamesystem().getBlockManager();
       FileSystem fs = HATestUtil.configureFailoverFs(cluster, conf);
-      LinkedHashMap<Long, List<InvocationOnMock>> ibrsToStandby =
-          new LinkedHashMap<>();
-      AtomicLong lowestGenStamp = new AtomicLong(Long.MAX_VALUE);
+      TreeMap<Long, List<InvocationOnMock>> ibrsToStandby = new TreeMap<>();
       List<DatanodeProtocolClientSideTranslatorPB> spies = new ArrayList<>();
       Phaser ibrPhaser = new Phaser(1);
       for (DataNode dn : cluster.getDataNodes()) {
@@ -456,9 +461,9 @@ public class TestIncrementalBlockReports {
             for (ReceivedDeletedBlockInfo block : srdb.getBlocks()) {
               if (block.getStatus().equals(BlockStatus.RECEIVED_BLOCK)) {
                 long genStamp = block.getBlock().getGenerationStamp();
-                ibrsToStandby.putIfAbsent(genStamp, new ArrayList<>());
-                ibrsToStandby.get(genStamp).add(inv);
-                lowestGenStamp.getAndUpdate((prev) -> Math.min(prev, genStamp));
+                synchronized (ibrsToStandby) {
+                  ibrsToStandby.computeIfAbsent(genStamp, key -> new ArrayList<>()).add(inv);
+                }
                 ibrPhaser.arriveAndDeregister();
               }
             }
@@ -481,18 +486,16 @@ public class TestIncrementalBlockReports {
       // SNN has caught up to the latest edit log so we send the IBRs to SNN
       int phase = ibrPhaser.arrive();
       ibrPhaser.awaitAdvanceInterruptibly(phase, 60, TimeUnit.SECONDS);
-      ibrsToStandby.forEach((genStamp, ibrs) -> {
-        if (lowestGenStamp.get() != genStamp) {
-          ibrs.removeIf(inv -> {
-            try {
-              inv.callRealMethod();
-            } catch (Throwable t) {
-              LOG.error("Exception thrown while calling sendIBRs: ", t);
-            }
-            return true;
-          });
-        }
-      });
+      TreeMap<Long, List<InvocationOnMock>> reports;
+      synchronized (ibrsToStandby) {
+        reports = new TreeMap<>(ibrsToStandby);
+        ibrsToStandby.clear();
+      }
+      assertEquals(3, reports.size(), "Expected a report generation for each write");
+      List<InvocationOnMock> stale = reports.pollFirstEntry().getValue();
+      for (List<InvocationOnMock> generation : reports.values()) {
+        replayReports(generation, 3);
+      }
 
       GenericTestUtils.waitFor(() -> bm2.getPendingDataNodeMessageCount() == 0,
           1000, 30000,
@@ -502,17 +505,11 @@ public class TestIncrementalBlockReports {
       HATestUtil.waitForStandbyToCatchUp(nn1, nn2);
 
       // Send old ibrs to simulate actual stale or corrupt DNs
-      for (InvocationOnMock sendIBR : ibrsToStandby.get(lowestGenStamp.get())) {
-        try {
-          sendIBR.callRealMethod();
-        } catch (Throwable t) {
-          LOG.error("Exception thrown while calling sendIBRs: ", t);
-        }
-      }
+      replayReports(stale, 3);
 
       GenericTestUtils.waitFor(() -> bm2.getPendingDataNodeMessageCount() == 3,
           1000, 30000,
-          "There should be 0 pending DN messages");
+          "There should be 3 pending DN messages");
       LOG.info("==================================");
 
       // Trigger an active switch to force SNN to mark blocks as corrupt if they

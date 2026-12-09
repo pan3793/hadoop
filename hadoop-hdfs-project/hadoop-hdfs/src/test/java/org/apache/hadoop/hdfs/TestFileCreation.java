@@ -200,9 +200,6 @@ public class TestFileCreation {
         .numDataNodes(0)
         .build();
     cluster.waitActive();
-    // Set a spy namesystem inside the namenode and return it
-    FSNamesystem spyNamesystem =
-        NameNodeAdapterMockitoUtil.spyOnNamesystem(cluster.getNameNode());
     InetSocketAddress nameNodeAddr = cluster.getNameNode().getNameNodeAddress();
     try {
       // Create a dfs client and set a long enough validity interval
@@ -222,7 +219,9 @@ public class TestFileCreation {
               defaults.getEncryptDataTransfer(), defaults.getTrashInterval(),
               defaults.getChecksumType(), defaults.getKeyProviderUri(),
               defaults.getDefaultStoragePolicyId());
+      FSNamesystem spyNamesystem = Mockito.spy(cluster.getNameNode().getNamesystem());
       stubServerDefaults(cluster, spyNamesystem, newDefaults);
+      NameNodeAdapterMockitoUtil.spyOnNamesystem(cluster.getNameNode(), spyNamesystem);
 
       // The value is stale
       Thread.sleep(1);
@@ -266,9 +265,6 @@ public class TestFileCreation {
         .numDataNodes(0)
         .build();
     cluster.waitActive();
-    // Set a spy namesystem inside the namenode and return it
-    FSNamesystem spyNamesystem =
-        NameNodeAdapterMockitoUtil.spyOnNamesystem(cluster.getNameNode());
     InetSocketAddress nameNodeAddr = cluster.getNameNode().getNameNodeAddress();
     try {
       // Create a dfs client and set a minimal validity interval
@@ -288,7 +284,9 @@ public class TestFileCreation {
               defaults.getEncryptDataTransfer(), defaults.getTrashInterval(),
               defaults.getChecksumType(), defaults.getKeyProviderUri(),
               defaults.getDefaultStoragePolicyId());
+      FSNamesystem spyNamesystem = Mockito.spy(cluster.getNameNode().getNamesystem());
       stubServerDefaults(cluster, spyNamesystem, newDefaults);
+      NameNodeAdapterMockitoUtil.spyOnNamesystem(cluster.getNameNode(), spyNamesystem);
 
       // Verify that the value is updated correctly. Wait for 6 seconds.
       GenericTestUtils.waitFor(()->{
@@ -302,7 +300,6 @@ public class TestFileCreation {
       }, 1, 6000);
 
     } finally {
-      Mockito.reset(spyNamesystem);
       cluster.shutdown();
     }
   }

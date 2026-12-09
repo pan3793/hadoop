@@ -24,6 +24,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -60,7 +61,7 @@ public class SQLServerFederationStateStore extends HSQLDBFederationStateStore {
       // print log
       LOG.info("SqlServer - tables = {}.", tables.size());
     } catch (IOException e) {
-      LOG.error("ERROR: failed to init HSQLDB {}.", e.getMessage());
+      throw new UncheckedIOException("Failed to load SQL Server schema", e);
     }
   }
 }

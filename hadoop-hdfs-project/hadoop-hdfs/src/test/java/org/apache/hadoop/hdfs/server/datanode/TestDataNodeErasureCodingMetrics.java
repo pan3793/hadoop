@@ -227,11 +227,8 @@ public class TestDataNodeErasureCodingMetrics {
     final int workCount = getComputedDatanodeWork();
     assertTrue(workCount > 0, "Wrongly computed block reconstruction work");
     cluster.triggerHeartbeats();
-    int totalBlocks =  (fileLen / blockGroupSize) * groupSize;
-    final int remainder = fileLen % blockGroupSize;
-    totalBlocks += (remainder == 0) ? 0 :
-        (remainder % blockSize == 0) ? remainder / blockSize + parityBlocks :
-            remainder / blockSize + 1 + parityBlocks;
+    int totalBlocks = locatedBlocks.getLocatedBlocks().stream()
+        .mapToInt(block -> block.getLocations().length).sum();
     StripedFileTestUtil.waitForAllReconstructionFinished(file, fs, totalBlocks);
   }
 
