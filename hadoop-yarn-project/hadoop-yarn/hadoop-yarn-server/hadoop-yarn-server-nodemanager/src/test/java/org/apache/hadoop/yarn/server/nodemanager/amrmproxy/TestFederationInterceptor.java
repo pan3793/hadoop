@@ -40,6 +40,10 @@ import org.apache.hadoop.registry.client.impl.FSRegistryOperationsService;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.test.LambdaTestUtils;
 import org.apache.hadoop.util.Time;
+import org.apache.hadoop.yarn.util.ControlledClock;
+import org.apache.hadoop.yarn.util.MonotonicClock;
+import org.mockito.MockedConstruction;
+import org.mockito.Mockito;
 import org.apache.hadoop.yarn.api.protocolrecords.AllocateRequest;
 import org.apache.hadoop.yarn.api.protocolrecords.AllocateResponse;
 import org.apache.hadoop.yarn.api.protocolrecords.FinishApplicationMasterRequest;
@@ -118,12 +122,17 @@ public class TestFederationInterceptor extends BaseAMRMProxyTest {
   private ApplicationAttemptId attemptId;
 
   private volatile int lastResponseId;
+  private final ControlledClock timeoutClock = new ControlledClock(new MonotonicClock());
 
   @BeforeEach
   @Override
   public void setUp() throws IOException {
     super.setUp();
-    interceptor = new TestableFederationInterceptor();
+    try (MockedConstruction<MonotonicClock> ignored = Mockito.mockConstruction(
+        MonotonicClock.class, (clock, context) ->
+            Mockito.when(clock.getTime()).thenAnswer(invocation -> timeoutClock.getTime()))) {
+      interceptor = new TestableFederationInterceptor();
+    }
 
     stateStore = new MemoryFederationStateStore();
     stateStore.init(getConf());
@@ -771,6 +780,7 @@ public class TestFederationInterceptor extends BaseAMRMProxyTest {
 
   @Test
   public void testSubClusterTimeOut() throws Exception {
+    timeoutClock.setTime(1_000);
     UserGroupInformation ugi =
         interceptor.getUGIWithToken(interceptor.getAttemptId());
     ugi.doAs((PrivilegedExceptionAction<Object>) () -> {
@@ -793,8 +803,9 @@ public class TestFederationInterceptor extends BaseAMRMProxyTest {
       assertEquals(2, allocateResponse.getNumClusterNodes());
       assertEquals(0, interceptor.getTimedOutSCs(true).size());
 
-      // Let all SC timeout (home and SC-1), without an allocate from AM
-      Thread.sleep(800);
+      // Complete the replies in the AM heartbeat tick, then leave the AM idle.
+      interceptor.drainAllAsyncQueue(true);
+      timeoutClock.tickMsec(800);
 
       // Should not be considered timeout, because there's no recent AM
       // heartbeat

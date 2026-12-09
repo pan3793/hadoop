@@ -92,6 +92,7 @@ import org.apache.hadoop.io.nativeio.NativeIO.POSIX.NoMlockCacheManipulator;
 import org.apache.hadoop.security.AccessControlException;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.test.GenericTestUtils;
+import org.apache.hadoop.test.LambdaTestUtils;
 import org.apache.hadoop.util.GSet;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -1117,6 +1118,27 @@ public class TestCacheDirectives {
         0, 0,
         0, 0,
         poolInfo, "testWaitForCachedReplicasInDirectory:3:pool");
+  }
+
+  @Test
+  public void testLastEmptyReport() throws Exception {
+    String pool = "lastEviction";
+    Path file = new Path("/last-eviction");
+    dfs.addCachePool(new CachePoolInfo(pool));
+    DFSTestUtil.createFile(dfs, file, BLOCK_SIZE, (short) 1, 0);
+    long id = dfs.addCacheDirective(new CacheDirectiveInfo.Builder()
+        .setPath(file).setPool(pool).setReplication((short) 1).build());
+    waitForCachedBlocks(namenode, 1, 1, "before eviction");
+    checkNumCachedReplicas(dfs, Collections.singletonList(file), 1, 1);
+
+    dfs.removeCacheDirective(id);
+    GenericTestUtils.waitFor(() -> cluster.getDataNodes().stream()
+        .allMatch(dn -> dn.getFSDataset().getCacheUsed() == 0), 100, 10000);
+    LambdaTestUtils.eventually(10000, 250, () -> {
+      BlockLocation[] locations = dfs.getFileBlockLocations(file, 0, BLOCK_SIZE);
+      assertEquals(0, locations[0].getCachedHosts().length,
+          "NameNode still advertises the evicted replica");
+    });
   }
 
   /**
