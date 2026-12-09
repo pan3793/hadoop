@@ -1632,8 +1632,9 @@ public class TestDelegationTokenRenewer {
         "kerberos");
     UserGroupInformation.setConfiguration(conf);
     // limit 100 bytes
-    conf.setInt(YarnConfiguration.RM_DELEGATION_TOKEN_MAX_CONF_SIZE, 100);
-    rm = new TestSecurityMockRM(conf, null);
+    Configuration limitedConf = new Configuration(conf);
+    limitedConf.setInt(YarnConfiguration.RM_DELEGATION_TOKEN_MAX_CONF_SIZE, 100);
+    rm = new TestSecurityMockRM(limitedConf, null);
     rm.start();
     final MockNM nm1 =
         new MockNM("127.0.0.1:1234", 15120, rm.getResourceTrackerService());
