@@ -43,6 +43,7 @@ public class TestPriorityRouterPolicy extends BaseRouterPoliciesTest {
 
   @BeforeEach
   public void setUp() throws Exception {
+    setRand(16);
     setPolicy(new PriorityRouterPolicy());
     setPolicyInfo(new WeightedPolicyInfo());
     Map<SubClusterIdInfo, Float> routerWeights = new HashMap<>();

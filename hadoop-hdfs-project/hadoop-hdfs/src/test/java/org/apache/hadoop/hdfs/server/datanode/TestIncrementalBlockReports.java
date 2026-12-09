@@ -290,6 +290,7 @@ public class TestIncrementalBlockReports {
       // SNN has caught up to the latest edit log so we send the IBRs to SNN
       int phase = ibrPhaser.arrive();
       ibrPhaser.awaitAdvanceInterruptibly(phase, 60, TimeUnit.SECONDS);
+      assertFalse(ibrsToStandby.isEmpty(), "Expected captured incremental block reports");
       for (InvocationOnMock sendIBRs : ibrsToStandby) {
         try {
           sendIBRs.callRealMethod();
@@ -309,6 +310,7 @@ public class TestIncrementalBlockReports {
       DFSTestUtil.appendFile(fs, TEST_FILE_PATH, TEST_FILE_DATA);
       phase = ibrPhaser.arrive();
       ibrPhaser.awaitAdvanceInterruptibly(phase, 60, TimeUnit.SECONDS);
+      assertFalse(ibrsToStandby.isEmpty(), "Expected captured incremental block reports");
       for (InvocationOnMock sendIBRs : ibrsToStandby) {
         try {
           sendIBRs.callRealMethod();

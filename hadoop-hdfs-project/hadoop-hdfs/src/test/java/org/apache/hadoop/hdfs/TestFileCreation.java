@@ -52,6 +52,7 @@ import java.net.URI;
 import java.net.UnknownHostException;
 import java.security.PrivilegedExceptionAction;
 import java.util.EnumSet;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.hadoop.conf.Configuration;
@@ -190,8 +191,7 @@ public class TestFileCreation {
    * and are stale after namenode update.
    */
   @Test
-  public void testServerDefaultsWithCaching()
-      throws IOException, InterruptedException {
+  public void testServerDefaultsWithCaching() throws Exception {
     // Create cluster with an explicit block size param
     Configuration clusterConf = new HdfsConfiguration();
     long originalBlockSize = DFS_BLOCK_SIZE_DEFAULT * 2;
@@ -222,7 +222,7 @@ public class TestFileCreation {
               defaults.getEncryptDataTransfer(), defaults.getTrashInterval(),
               defaults.getChecksumType(), defaults.getKeyProviderUri(),
               defaults.getDefaultStoragePolicyId());
-      doReturn(newDefaults).when(spyNamesystem).getServerDefaults();
+      stubServerDefaults(cluster, spyNamesystem, newDefaults);
 
       // The value is stale
       Thread.sleep(1);
@@ -235,6 +235,21 @@ public class TestFileCreation {
       assertEquals(updatedDefaultBlockSize, defaults.getBlockSize());
     } finally {
       cluster.shutdown();
+    }
+  }
+
+  private static void stubServerDefaults(MiniDFSCluster cluster,
+      FSNamesystem namesystem, FsServerDefaults defaults) throws Exception {
+    FSNamesystem pendingStub = doReturn(defaults).when(namesystem);
+    FutureTask<Boolean> concurrentRead = new FutureTask<>(
+        () -> cluster.getNameNode().getNamesystem().isInSafeMode());
+    Thread reader = new Thread(concurrentRead, "namesystem-read-during-stubbing");
+    reader.setDaemon(true);
+    reader.start();
+    try {
+      concurrentRead.get(10, TimeUnit.SECONDS);
+    } finally {
+      pendingStub.getServerDefaults();
     }
   }
 
@@ -273,7 +288,7 @@ public class TestFileCreation {
               defaults.getEncryptDataTransfer(), defaults.getTrashInterval(),
               defaults.getChecksumType(), defaults.getKeyProviderUri(),
               defaults.getDefaultStoragePolicyId());
-      doReturn(newDefaults).when(spyNamesystem).getServerDefaults();
+      stubServerDefaults(cluster, spyNamesystem, newDefaults);
 
       // Verify that the value is updated correctly. Wait for 6 seconds.
       GenericTestUtils.waitFor(()->{

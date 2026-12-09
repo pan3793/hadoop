@@ -20,10 +20,18 @@ package org.apache.hadoop.fs.http.client;
 
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.CommonConfigurationKeysPublic;
+import org.apache.hadoop.fs.FsStatus;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.test.TestHdfsHelper;
+import org.junit.jupiter.api.Test;
 
 public class TestHttpFSWithHttpFSFileSystem extends BaseTestHttpFSWith {
+
+  @Test
+  public void testStatusAcrossStorageUpdate() {
+    assertLiveStatus(new FsStatus(1000000, 460498, 500000),
+        new FsStatus(1000000, 460522, 499976));
+  }
 
   public TestHttpFSWithHttpFSFileSystem() {
   }

@@ -2103,15 +2103,18 @@ public abstract class BaseTestHttpFSWith extends HFSTestCase {
       FsStatus dfsFsStatus = dfs.getStatus(path);
       FsStatus httpFsStatus = httpFs.getStatus(path);
 
-      //Validate used free and capacity are the same as DistributedFileSystem
-      assertEquals(dfsFsStatus.getUsed(), httpFsStatus.getUsed());
-      assertEquals(dfsFsStatus.getRemaining(), httpFsStatus.getRemaining());
-      assertEquals(dfsFsStatus.getCapacity(), httpFsStatus.getCapacity());
+      assertLiveStatus(dfsFsStatus, httpFsStatus);
       httpFs.close();
       dfs.close();
     } else {
       fail(fs.getClass().getSimpleName() + " is not of type DistributedFileSystem.");
     }
+  }
+
+  static void assertLiveStatus(FsStatus dfsStatus, FsStatus httpStatus) {
+    assertEquals(dfsStatus.getUsed(), httpStatus.getUsed());
+    assertEquals(dfsStatus.getRemaining(), httpStatus.getRemaining());
+    assertEquals(dfsStatus.getCapacity(), httpStatus.getCapacity());
   }
 
   private void testGetAllEEPolicies() throws Exception {

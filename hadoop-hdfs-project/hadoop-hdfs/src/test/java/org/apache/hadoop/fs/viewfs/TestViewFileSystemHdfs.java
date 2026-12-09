@@ -44,6 +44,7 @@ import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.contract.ContractTestUtils;
 import org.apache.hadoop.fs.permission.FsPermission;
 import org.apache.hadoop.hdfs.DFSConfigKeys;
+import org.apache.hadoop.hdfs.DistributedFileSystem;
 import org.apache.hadoop.hdfs.DFSTestUtil;
 import org.apache.hadoop.hdfs.MiniDFSCluster;
 import org.apache.hadoop.hdfs.MiniDFSNNTopology;
@@ -198,6 +199,9 @@ public class TestViewFileSystemHdfs extends ViewFileSystemBaseTest {
       final Path zone1 = new Path("/EZ/zone1");
       fsTarget.mkdirs(zone1);
 
+      DistributedFileSystem target = (DistributedFileSystem) fsTarget;
+      // Exercise a DFS client that opened the keystore before the key existed.
+      target.getClient().getKeyProvider();
       DFSTestUtil.createKey("test_key", cluster, CONF);
       HdfsAdmin hdfsAdmin = new HdfsAdmin(cluster.getURI(0), CONF);
       final EnumSet<CreateEncryptionZoneFlag> provisionTrash =

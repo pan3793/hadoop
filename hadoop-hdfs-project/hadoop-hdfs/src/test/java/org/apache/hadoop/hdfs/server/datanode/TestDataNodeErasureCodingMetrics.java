@@ -47,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * This file tests the erasure coding metrics in DataNode.
@@ -64,6 +65,7 @@ public class TestDataNodeErasureCodingMetrics {
   private final int blockGroupSize = blockSize * dataBlocks;
   private final int numDNs = groupSize + 1;
 
+  private final DataNodeFaultInjector savedInjector = DataNodeFaultInjector.get();
   private MiniDFSCluster cluster;
   private Configuration conf;
   private DistributedFileSystem fs;
@@ -84,6 +86,7 @@ public class TestDataNodeErasureCodingMetrics {
 
   @AfterEach
   public void tearDown() {
+    DataNodeFaultInjector.set(savedInjector);
     if (cluster != null) {
       cluster.shutdown();
     }
@@ -197,6 +200,21 @@ public class TestDataNodeErasureCodingMetrics {
         (LocatedStripedBlock)locatedBlocks.getLastLocatedBlock();
     assertTrue(lastBlock.getLocations().length > deadNodeIndex);
 
+    DataNodeFaultInjector.set(new DataNodeFaultInjector() {
+      private final AtomicBoolean firstRead = new AtomicBoolean(true);
+
+      @Override
+      public void stripedBlockReconstruction() throws IOException {
+        if (firstRead.compareAndSet(true, false)) {
+          try {
+            Thread.sleep(5000);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException(e);
+          }
+        }
+      }
+    });
     final DataNode toCorruptDn = cluster.getDataNode(
         lastBlock.getLocations()[deadNodeIndex].getIpcPort());
     LOG.info("Datanode to be corrupted: " + toCorruptDn);

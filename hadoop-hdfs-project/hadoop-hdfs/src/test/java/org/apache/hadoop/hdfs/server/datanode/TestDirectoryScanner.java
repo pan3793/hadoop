@@ -85,6 +85,7 @@ import org.apache.hadoop.hdfs.server.namenode.NameNode;
 import org.apache.hadoop.io.IOUtils;
 import org.apache.hadoop.test.GenericTestUtils;
 import org.apache.hadoop.util.AutoCloseableLock;
+import org.apache.hadoop.util.FakeTimer;
 import org.apache.hadoop.util.Time;
 import org.apache.log4j.SimpleLayout;
 import org.apache.log4j.WriterAppender;
@@ -911,6 +912,44 @@ public class TestDirectoryScanner {
     }
   }
 
+  private static void assertDefaultThrottleRatio(float ratio) {
+    assertTrue(ratio <= 10f, "Throttle is too restrictive");
+    assertTrue(ratio >= 7f, "Throttle is too permissive" + ratio);
+  }
+
+  @Test
+  public void testThrottleAfterSlowDirectoryRead() throws Exception {
+    Configuration conf = getConfiguration();
+    conf.setInt(DFSConfigKeys.DFS_DATANODE_DIRECTORYSCAN_THROTTLE_LIMIT_MS_PER_SEC_KEY, 100);
+    DirectoryScanner localScanner = new DirectoryScanner(Mockito.mock(FsDatasetSpi.class), conf);
+    FakeTimer clock = new FakeTimer();
+    FsVolumeSpi volume = new TestFsVolumeSpi() {
+      @Override
+      public String[] getBlockPoolList() {
+        return new String[]{"bp"};
+      }
+
+      @Override
+      public void compileReport(String id, Collection<ScanInfo> infos, ReportCompiler compiler)
+          throws InterruptedException {
+        clock.advance(150);
+        compiler.throttle();
+      }
+    };
+    try {
+      localScanner.new ReportCompiler(volume, clock) {
+        @Override
+        void sleep(long millis) {
+          clock.advance(millis);
+        }
+      }.call();
+      assertDefaultThrottleRatio((float) localScanner.timeWaitingMs.get()
+          / localScanner.timeRunningMs.get());
+    } finally {
+      localScanner.shutdown();
+    }
+  }
+
   /**
    * Test that the timeslice throttle limits the report compiler thread's
    * execution time correctly. We test by scanning a large block pool and
@@ -964,8 +1003,7 @@ public class TestDirectoryScanner {
 
       // Waiting should be about 9x running.
       LOG.info("RATIO: " + ratio);
-      assertTrue(ratio <= 10f, "Throttle is too restrictive");
-      assertTrue(ratio >= 7f, "Throttle is too permissive" + ratio);
+      assertDefaultThrottleRatio(ratio);
 
       // Test with a different limit
       conf.setInt(

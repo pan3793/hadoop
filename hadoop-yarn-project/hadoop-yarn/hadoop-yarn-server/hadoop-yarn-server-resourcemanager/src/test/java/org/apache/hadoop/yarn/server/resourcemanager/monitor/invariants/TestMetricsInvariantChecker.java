@@ -32,7 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 
 import static org.junit.jupiter.api.Assertions.fail;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import javax.script.ScriptEngineManager;
 
@@ -51,7 +51,7 @@ public class TestMetricsInvariantChecker {
 
   @BeforeAll
   public static void checkForJavaScript() {
-    assumeFalse(new ScriptEngineManager().getEngineByName("JavaScript") == null,
+    assertNotNull(new ScriptEngineManager().getEngineByName("JavaScript"),
         "JavaScript engine not available (JEP 372)");
   }
 

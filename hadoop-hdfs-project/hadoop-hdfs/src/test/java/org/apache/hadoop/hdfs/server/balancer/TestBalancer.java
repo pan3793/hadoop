@@ -1840,7 +1840,19 @@ public class TestBalancer {
     NameNodeConnector.setWrite2IdFile(false);
   }
 
-  private void doTestBalancerWithStripedFile(Configuration conf) throws Exception {
+  @Test
+  public void testHotBlockIntervalAfterStripedFailure() throws Exception {
+    TestBalancer failing = new TestBalancer() {
+      @Override
+      void doTestBalancerWithStripedFile(Configuration conf) throws Exception {
+        throw new IOException("Injected striped balancer failure");
+      }
+    };
+    assertThrows(IOException.class, failing::testBalancerWithStripedFile);
+    testBalancerDispatchHotBlockTimeInterval();
+  }
+
+  void doTestBalancerWithStripedFile(Configuration conf) throws Exception {
     int numOfDatanodes = dataBlocks + parityBlocks + 3;
     int numOfRacks = dataBlocks;
     long capacity = 20 * defaultBlockSize;

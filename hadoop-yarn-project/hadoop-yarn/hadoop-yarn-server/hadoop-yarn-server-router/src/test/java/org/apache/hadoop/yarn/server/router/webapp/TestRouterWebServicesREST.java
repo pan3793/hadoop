@@ -104,6 +104,9 @@ import org.apache.hadoop.yarn.api.records.NodeLabel;
 import org.apache.hadoop.yarn.api.records.Resource;
 import org.apache.hadoop.yarn.api.records.ResourceOption;
 import org.apache.hadoop.yarn.conf.YarnConfiguration;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.capacity.CapacityScheduler;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.event.AppAddedSchedulerEvent;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.event.SchedulerEvent;
 import org.apache.hadoop.yarn.server.nodemanager.NodeManager;
 import org.apache.hadoop.yarn.server.resourcemanager.ResourceManager;
 import org.apache.hadoop.yarn.server.resourcemanager.webapp.RMWebServiceProtocol;
@@ -192,6 +195,25 @@ public class TestRouterWebServicesREST {
   private static JavaProcess nm;
   private static JavaProcess router;
 
+  private static final String PRIORITY_PROBE_APP = "priority-update-before-acceptance";
+
+  public static class SlowAcceptanceScheduler extends CapacityScheduler {
+    @Override
+    public void handle(SchedulerEvent event) {
+      if (event instanceof AppAddedSchedulerEvent) {
+        AppAddedSchedulerEvent added = (AppAddedSchedulerEvent) event;
+        if (PRIORITY_PROBE_APP.equals(getRMContext().getRMApps().get(added.getApplicationId()).getName())) {
+          try {
+            Thread.sleep(3000);
+          } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+          }
+        }
+      }
+      super.handle(event);
+    }
+  }
+
   private static String rmAddress;
   private static String routerAddress;
   private static String nmAddress;
@@ -237,7 +259,8 @@ public class TestRouterWebServicesREST {
     rmOutput.createNewFile();
     List<String> addClasspath = new LinkedList<>();
     addClasspath.add("../hadoop-yarn-server-timelineservice/target/classes");
-    rm = new JavaProcess(ResourceManager.class, addClasspath, rmOutput);
+    rm = new JavaProcess(ResourceManager.class, addClasspath, rmOutput,
+        "-D" + YarnConfiguration.RM_SCHEDULER + "=" + SlowAcceptanceScheduler.class.getName());
     rmAddress = getRMWebAppURLWithScheme(conf);
     waitWebAppRunning(rmAddress, RM_WEB_SERVICE_PATH);
 
@@ -940,10 +963,10 @@ public class TestRouterWebServicesREST {
    *     AppPriority, HttpServletRequest, String)} inside Router.
    */
   @Test
-  @Timeout(value = 2)
+  @Timeout(value = 30)
   public void testUpdateAppPriorityXML() throws Exception {
 
-    String appId = submitApplication();
+    String appId = submitApplication(PRIORITY_PROBE_APP);
 
     // Test with a wrong HTTP method
     Response badResponse = performCall(
@@ -1562,10 +1585,17 @@ public class TestRouterWebServicesREST {
   }
 
   private String submitApplication() {
+    return submitApplication(null);
+  }
+
+  private String submitApplication(String name) {
     ApplicationSubmissionContextInfo context =
         new ApplicationSubmissionContextInfo();
     String appId = getNewApplicationId().getApplicationId();
     context.setApplicationId(appId);
+    if (name != null) {
+      context.setApplicationName(name);
+    }
 
     Client clientToRouter = ClientBuilder.newClient();
     WebTarget toRM = clientToRouter.target(rmAddress)

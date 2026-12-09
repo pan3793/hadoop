@@ -19,7 +19,9 @@
 package org.apache.hadoop.yarn.webapp;
 
 import java.io.InputStream;
+import java.io.IOException;
 import java.net.HttpURLConnection;
+import java.net.ServerSocket;
 import java.net.URL;
 import java.net.URLEncoder;
 
@@ -174,31 +176,29 @@ public class TestWebApp {
   }
 
   @Test
-  void testCreateWithBindAddressNonZeroPort() {
-    assertThrows(org.apache.hadoop.yarn.webapp.WebAppException.class, () -> {
-      WebApp app = WebApps.$for(this).at("0.0.0.0:50000").start();
-      int port = app.getListenerAddress().getPort();
-      assertEquals(50000, port);
-      // start another WebApp with same NonZero port
-      WebApp app2 = WebApps.$for(this).at("0.0.0.0:50000").start();
-      // An exception occurs (findPort disabled)
-      app.stop();
-      app2.stop();
+  void testCreateWithBindAddressNonZeroPort() throws IOException {
+    WebApp first = WebApps.$for(this).at("0.0.0.0:0").start();
+    int port = first.getListenerAddress().getPort();
+    assertThrows(WebAppException.class, () -> {
+      WebApps.$for(this).at("0.0.0.0:" + port).start().stop();
+      first.stop();
     });
+    try (ServerSocket listener = new ServerSocket(port)) {
+      assertEquals(port, listener.getLocalPort());
+    }
   }
 
   @Test
-  void testCreateWithNonZeroPort() {
-    assertThrows(org.apache.hadoop.yarn.webapp.WebAppException.class, () -> {
-      WebApp app = WebApps.$for(this).at(50000).start();
-      int port = app.getListenerAddress().getPort();
-      assertEquals(50000, port);
-      // start another WebApp with same NonZero port
-      WebApp app2 = WebApps.$for(this).at(50000).start();
-      // An exception occurs (findPort disabled)
-      app.stop();
-      app2.stop();
+  void testCreateWithNonZeroPort() throws IOException {
+    WebApp first = WebApps.$for(this).at(0).start();
+    int port = first.getListenerAddress().getPort();
+    assertThrows(WebAppException.class, () -> {
+      WebApps.$for(this).at(port).start().stop();
+      first.stop();
     });
+    try (ServerSocket listener = new ServerSocket(port)) {
+      assertEquals(port, listener.getLocalPort());
+    }
   }
 
   @Test

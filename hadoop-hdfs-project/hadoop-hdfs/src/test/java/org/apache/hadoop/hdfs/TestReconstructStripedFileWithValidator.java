@@ -20,6 +20,11 @@ package org.apache.hadoop.hdfs;
 import org.apache.hadoop.hdfs.server.datanode.DataNode;
 import org.apache.hadoop.hdfs.server.datanode.DataNodeFaultInjector;
 import org.apache.hadoop.hdfs.server.datanode.metrics.DataNodeMetrics;
+import org.apache.hadoop.io.erasurecode.ErasureCoderOptions;
+import org.apache.hadoop.io.erasurecode.rawcoder.DecodingValidator;
+import org.apache.hadoop.io.erasurecode.rawcoder.InvalidDecodingException;
+import org.apache.hadoop.io.erasurecode.rawcoder.RawErasureDecoder;
+import org.apache.hadoop.io.erasurecode.rawcoder.RSRawErasureCoderFactory;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
@@ -70,11 +75,7 @@ public class TestReconstructStripedFileWithValidator
       @Override
       public void badDecoding(ByteBuffer[] outputs) {
         if (!flag.get()) {
-          for (ByteBuffer output : outputs) {
-            output.mark();
-            output.put((byte) (output.get(output.position()) + 1));
-            output.reset();
-          }
+          corruptDecodedOutputs(outputs);
         }
         flag.set(true);
       }
@@ -98,6 +99,36 @@ public class TestReconstructStripedFileWithValidator
       Assertions.assertEquals(1, sum);
     } finally {
       DataNodeFaultInjector.set(oldInjector);
+    }
+  }
+
+  private static void corruptDecodedOutputs(ByteBuffer[] outputs) {
+    for (ByteBuffer output : outputs) {
+      output.mark();
+      output.put((byte) (output.get(output.position()) + 1));
+      output.reset();
+    }
+  }
+
+  @Test
+  public void testInjectedCorruptionIsDetected() {
+    // An all-zero RS(6,3) stripe has all-zero data and parity.
+    int[] erased = {0, 4, 5};
+    ByteBuffer[] inputs = new ByteBuffer[9];
+    for (int i : new int[]{1, 2, 3, 6, 7, 8}) {
+      inputs[i] = ByteBuffer.allocate(1);
+    }
+    ByteBuffer[] outputs = {
+        ByteBuffer.allocate(1), ByteBuffer.allocate(1), ByteBuffer.allocate(1)};
+    corruptDecodedOutputs(outputs);
+    RawErasureDecoder decoder = new RSRawErasureCoderFactory()
+        .createDecoder(new ErasureCoderOptions(6, 3));
+    try {
+      DecodingValidator validator = new DecodingValidator(decoder);
+      Assertions.assertThrows(InvalidDecodingException.class,
+          () -> validator.validate(inputs, erased, outputs));
+    } finally {
+      decoder.release();
     }
   }
 

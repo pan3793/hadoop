@@ -96,6 +96,7 @@ import org.apache.hadoop.yarn.server.federation.utils.FederationStateStoreFacade
 import org.apache.hadoop.yarn.server.nodemanager.recovery.NMStateStoreService;
 import org.apache.hadoop.yarn.server.uam.UnmanagedAMPoolManager;
 import org.apache.hadoop.yarn.util.AsyncCallback;
+import org.apache.hadoop.yarn.util.Clock;
 import org.apache.hadoop.yarn.util.ConverterUtils;
 import org.apache.hadoop.yarn.util.MonotonicClock;
 import org.apache.hadoop.yarn.util.resource.Resources;
@@ -259,7 +260,7 @@ public class FederationInterceptor extends AbstractRequestInterceptor {
 
   private boolean waitUamRegisterDone;
 
-  private final MonotonicClock clock = new MonotonicClock();
+  private final Clock clock;
 
   /*
    * For UAM, keepContainersAcrossApplicationAttempts is always true.
@@ -275,6 +276,12 @@ public class FederationInterceptor extends AbstractRequestInterceptor {
    * Creates an instance of the FederationInterceptor class.
    */
   public FederationInterceptor() {
+    this(new MonotonicClock());
+  }
+
+  @VisibleForTesting
+  protected FederationInterceptor(Clock clock) {
+    this.clock = clock;
     this.containerIdToSubClusterIdMap = new ConcurrentHashMap<>();
     this.asyncResponseSink = new ConcurrentHashMap<>();
     this.lastSCResponse = new ConcurrentHashMap<>();

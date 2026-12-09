@@ -434,7 +434,7 @@ public final class FSOperations {
    * @return JSON map suitable for wire transport
    */
   @SuppressWarnings("unchecked")
-  private static Map<String, Object> toJson(FsStatus fsStatus) {
+  static Map<String, Object> toJson(FsStatus fsStatus) {
     Map<String, Object> json = new LinkedHashMap<>();
     JSONObject statusJson = new JSONObject();
     statusJson.put(HttpFSFileSystem.USED_JSON, fsStatus.getUsed());

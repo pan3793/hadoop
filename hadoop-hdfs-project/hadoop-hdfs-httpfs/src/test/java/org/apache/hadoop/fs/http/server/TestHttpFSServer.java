@@ -77,6 +77,7 @@ import org.apache.commons.io.IOUtils;
 import org.apache.hadoop.conf.Configuration;
 import org.apache.hadoop.fs.BlockLocation;
 import org.apache.hadoop.fs.FileSystem;
+import org.apache.hadoop.fs.FsStatus;
 import org.apache.hadoop.fs.FsServerDefaults;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.fs.XAttrCodec;
@@ -127,6 +128,14 @@ import org.apache.hadoop.security.authentication.server.AuthenticationFilter;
  * Main test class for HttpFSServer.
  */
 public class TestHttpFSServer extends HFSTestCase {
+
+  @Test
+  public void testStatusWireFields() {
+    FsStatus decoded = JsonUtilClient.toFsStatus(FSOperations.toJson(new FsStatus(1000, 301, 599)));
+    assertEquals(1000, decoded.getCapacity());
+    assertEquals(301, decoded.getUsed());
+    assertEquals(599, decoded.getRemaining());
+  }
 
   /**
    * define metric getters for unit tests.

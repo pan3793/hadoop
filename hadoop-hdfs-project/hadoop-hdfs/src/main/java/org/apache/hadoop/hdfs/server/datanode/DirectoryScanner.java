@@ -49,6 +49,7 @@ import org.apache.hadoop.hdfs.server.datanode.fsdataset.FsVolumeSpi;
 import org.apache.hadoop.hdfs.server.datanode.fsdataset.FsVolumeSpi.ScanInfo;
 import org.apache.hadoop.util.Daemon;
 import org.apache.hadoop.util.StopWatch;
+import org.apache.hadoop.util.Timer;
 import org.apache.hadoop.util.Time;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -706,10 +707,10 @@ public class DirectoryScanner implements Runnable {
   public class ReportCompiler implements Callable<ScanInfoVolumeReport> {
     private final FsVolumeSpi volume;
     // Variable for tracking time spent running for throttling purposes
-    private final StopWatch throttleTimer = new StopWatch();
+    private final StopWatch throttleTimer;
     // Variable for tracking time spent running and waiting for testing
     // purposes
-    private final StopWatch perfTimer = new StopWatch();
+    private final StopWatch perfTimer;
 
     /**
      * Create a report compiler for the given volume.
@@ -717,7 +718,17 @@ public class DirectoryScanner implements Runnable {
      * @param volume the target volume
      */
     public ReportCompiler(FsVolumeSpi volume) {
+      this(volume, new Timer());
+    }
+
+    ReportCompiler(FsVolumeSpi volume, Timer timer) {
       this.volume = volume;
+      throttleTimer = new StopWatch(timer);
+      perfTimer = new StopWatch(timer);
+    }
+
+    void sleep(long millis) throws InterruptedException {
+      Thread.sleep(millis);
     }
 
     /**
@@ -774,7 +785,7 @@ public class DirectoryScanner implements Runnable {
             final long overTime = runningTime - throttleLimitMsPerSec;
             sleepTime = (1000L - throttleLimitMsPerSec) + overTime;
           }
-          Thread.sleep(sleepTime);
+          sleep(sleepTime);
           throttleTimer.reset().start();
         }
         accumulateTimeWaiting();

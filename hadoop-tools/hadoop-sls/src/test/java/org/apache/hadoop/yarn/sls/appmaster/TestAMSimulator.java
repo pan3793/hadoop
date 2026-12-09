@@ -20,6 +20,7 @@ package org.apache.hadoop.yarn.sls.appmaster;
 import com.codahale.metrics.MetricRegistry;
 import java.util.HashMap;
 import org.apache.commons.io.FileUtils;
+import org.apache.hadoop.test.GenericTestUtils;
 import org.apache.hadoop.tools.rumen.datatypes.UserName;
 import org.apache.hadoop.yarn.api.records.ApplicationId;
 import org.apache.hadoop.yarn.api.records.ExecutionType;
@@ -43,6 +44,7 @@ import org.apache.hadoop.yarn.sls.scheduler.*;
 import org.apache.hadoop.yarn.util.resource.Resources;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
@@ -162,6 +164,20 @@ public class TestAMSimulator {
 
   private void deleteNodeLabelsStoreDir() throws IOException {
     FileUtils.deleteDirectory(nodeLabelsStoreDir.toFile());
+  }
+
+  @Test
+  public void testMetricsCsvStopsWithScheduler() throws Exception {
+    initTestAMSimulator(SLSCapacityScheduler.class, CapacityScheduler.class);
+    int period = conf.getInt(SLSConfiguration.METRICS_RECORD_INTERVAL_MS,
+        SLSConfiguration.METRICS_RECORD_INTERVAL_MS_DEFAULT);
+    Path sample = metricOutputDir.resolve("metrics/variable.jvm.free.memory.csv");
+    GenericTestUtils.waitFor(() -> Files.exists(sample), 50, 10000);
+    rm.stop();
+    Files.delete(sample);
+    Thread.sleep(3L * period);
+    Assertions.assertFalse(Files.exists(sample),
+        "CSV reporter recreated its output after ResourceManager.stop()");
   }
 
   @ParameterizedTest

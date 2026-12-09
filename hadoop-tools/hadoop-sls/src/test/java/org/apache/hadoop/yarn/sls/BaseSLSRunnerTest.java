@@ -25,7 +25,6 @@ import org.apache.hadoop.yarn.server.resourcemanager.monitor.invariants.MetricsI
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.BeforeAll;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -35,7 +34,13 @@ import java.util.UUID;
 
 import javax.script.ScriptEngineManager;
 
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import java.util.concurrent.atomic.AtomicReference;
+
+import org.apache.hadoop.yarn.server.resourcemanager.RMContext;
+import org.apache.hadoop.yarn.server.resourcemanager.monitor.SchedulingEditPolicy;
+import org.apache.hadoop.yarn.server.resourcemanager.monitor.invariants.InvariantsChecker;
+import org.apache.hadoop.yarn.server.resourcemanager.monitor.invariants.ReservationInvariantsChecker;
+import org.apache.hadoop.yarn.server.resourcemanager.scheduler.ResourceScheduler;
 
 /**
  * This is a base class to ease the implementation of SLS-based tests.
@@ -56,10 +61,56 @@ public abstract class BaseSLSRunnerTest {
   protected String ongoingInvariantFile;
   protected String exitInvariantFile;
 
-  @BeforeAll
-  public static void checkForJavaScript() {
-    assumeTrue(new ScriptEngineManager().getEngineByName("JavaScript") != null,
-        "JavaScript engine not available (JEP 372)");
+  private static final String CHECKER = "sls.test.invariant.checker";
+  private static volatile MonitorResult currentResult;
+  private MonitorResult result;
+
+  private static final class MonitorResult {
+    private final AtomicReference<Throwable> failure = new AtomicReference<>();
+    private volatile boolean completed;
+  }
+
+  /** SchedulingMonitor catches policy errors; record them for the JUnit thread. */
+  public static class RecordingInvariantPolicy implements SchedulingEditPolicy {
+    private final MonitorResult result = currentResult;
+    private InvariantsChecker checker;
+
+    @Override
+    public void init(Configuration conf, RMContext context, ResourceScheduler scheduler) {
+      if (MetricsInvariantChecker.class.getName().equals(conf.get(CHECKER))) {
+        checker = new MetricsInvariantChecker();
+      } else {
+        checker = new ReservationInvariantsChecker();
+      }
+      checker.init(conf, context, scheduler);
+    }
+
+    @Override
+    public void editSchedule() {
+      try {
+        checker.editSchedule();
+        result.completed = true;
+      } catch (RuntimeException | Error e) {
+        result.failure.compareAndSet(null, e);
+        throw e;
+      }
+    }
+
+    @Override
+    public long getMonitoringInterval() {
+      return checker.getMonitoringInterval();
+    }
+
+    @Override
+    public String getPolicyName() {
+      return getClass().getSimpleName();
+    }
+  }
+
+  private void assertMonitorHealthy() {
+    if (result != null && result.failure.get() != null) {
+      throw new AssertionError("Scheduled invariant failed", result.failure.get());
+    }
   }
 
   @BeforeEach
@@ -69,10 +120,15 @@ public abstract class BaseSLSRunnerTest {
   public void tearDown() throws InterruptedException {
     if (sls != null) {
       sls.stop();
+      assertMonitorHealthy();
     }
   }
 
   public void runSLS(Configuration conf, long timeout) throws Exception {
+    if (ongoingInvariantFile != null || exitInvariantFile != null) {
+      Assertions.assertNotNull(new ScriptEngineManager().getEngineByName("JavaScript"),
+          "Scripted SLS invariants require a JavaScript engine");
+    }
     File tempDir = new File("target", UUID.randomUUID().toString());
     final List<Throwable> exceptionList =
         Collections.synchronizedList(new ArrayList<Throwable>());
@@ -118,6 +174,14 @@ public abstract class BaseSLSRunnerTest {
       conf.setBoolean(MetricsInvariantChecker.THROW_ON_VIOLATION, true);
     }
 
+    String checker = conf.get(YarnConfiguration.RM_SCHEDULER_MONITOR_POLICIES);
+    if (MetricsInvariantChecker.class.getName().equals(checker)
+        || ReservationInvariantsChecker.class.getName().equals(checker)) {
+      result = new MonitorResult();
+      currentResult = result;
+      conf.set(CHECKER, checker);
+      conf.set(YarnConfiguration.RM_SCHEDULER_MONITOR_POLICIES, RecordingInvariantPolicy.class.getName());
+    }
     sls = new SLSRunner(conf);
     sls.run(args);
 
@@ -127,6 +191,7 @@ public abstract class BaseSLSRunnerTest {
     while (timeout >= 0) {
       Thread.sleep(1000);
 
+      assertMonitorHealthy();
       if (!exceptionList.isEmpty()) {
         sls.stop();
         Assertions.fail("TestSLSRunner caught exception from child thread "
@@ -134,6 +199,9 @@ public abstract class BaseSLSRunnerTest {
         break;
       }
       timeout--;
+    }
+    if (result != null) {
+      Assertions.assertTrue(result.completed, "Configured invariant checker never completed: " + checker);
     }
     shutdownHookInvariantCheck();
   }

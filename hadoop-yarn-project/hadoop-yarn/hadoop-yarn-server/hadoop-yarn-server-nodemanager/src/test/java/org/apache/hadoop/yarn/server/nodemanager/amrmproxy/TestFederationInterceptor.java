@@ -40,6 +40,7 @@ import org.apache.hadoop.registry.client.impl.FSRegistryOperationsService;
 import org.apache.hadoop.security.UserGroupInformation;
 import org.apache.hadoop.test.LambdaTestUtils;
 import org.apache.hadoop.util.Time;
+import org.apache.hadoop.yarn.util.ControlledClock;
 import org.apache.hadoop.yarn.api.protocolrecords.AllocateRequest;
 import org.apache.hadoop.yarn.api.protocolrecords.AllocateResponse;
 import org.apache.hadoop.yarn.api.protocolrecords.FinishApplicationMasterRequest;
@@ -588,8 +589,8 @@ public class TestFederationInterceptor extends BaseAMRMProxyTest {
       ConcurrentHashMap<String, MockResourceManagerFacade> secondaries =
           interceptor.getSecondaryRMs();
 
-      // Create a new interceptor instance and recover
-      interceptor = new TestableFederationInterceptor(homeRM, secondaries);
+      // Recovery and the timeout check may happen in the same millisecond.
+      interceptor = new TestableFederationInterceptor(homeRM, secondaries, new ControlledClock());
       interceptor.init(new AMRMProxyApplicationContextImpl(nmContext,
           getConf(), attemptId, "test-user", null, null, null, registryObj));
       interceptor.recover(recoveredDataMap);

@@ -18,6 +18,7 @@
 package org.apache.hadoop.hdfs;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.util.Arrays;
 import java.util.concurrent.TimeoutException;
 
@@ -28,9 +29,11 @@ import org.apache.hadoop.fs.FSDataInputStream;
 import org.apache.hadoop.fs.Path;
 import org.apache.hadoop.hdfs.client.HdfsClientConfigKeys;
 import org.apache.hadoop.hdfs.client.HdfsDataOutputStream;
+import org.apache.hadoop.hdfs.protocol.DatanodeInfo;
 import org.apache.hadoop.hdfs.protocol.datatransfer.ReplaceDatanodeOnFailure;
 import org.apache.hadoop.hdfs.protocol.datatransfer.ReplaceDatanodeOnFailure.Policy;
 import org.apache.hadoop.io.IOUtils;
+import org.apache.hadoop.net.NetUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -86,7 +89,41 @@ public class TestReplaceDatanodeFailureReplication {
    */
   @Test
   public void testWithOnlyLastDatanodeIsAlive() throws Exception {
-    testWriteFileAndVerifyAfterDNStop(1, 0, 1, true);
+    final MiniDFSCluster cluster = setupCluster(1);
+    try {
+      DistributedFileSystem fs = cluster.getFileSystem();
+      Path file = new Path(DIR, "last-survivor");
+      InetSocketAddress[] favored = new InetSocketAddress[REPLICATION];
+      for (int i = 0; i < REPLICATION; i++) {
+        favored[i] = NetUtils.createSocketAddr(cluster.getDataNodes()
+            .get(REPLICATION - 1 - i).getDatanodeId().getXferAddr());
+      }
+      try (HdfsDataOutputStream out = (HdfsDataOutputStream) fs.createFile(file)
+          .recursive().replication(REPLICATION).favoredNodes(favored).build()) {
+        out.write(1);
+        out.hflush();
+        DFSOutputStream dfsOut = (DFSOutputStream) out.getWrappedStream();
+        DatanodeInfo[] pipeline = dfsOut.getPipeline();
+        Assertions.assertEquals(REPLICATION, pipeline.length);
+        cluster.stopDataNode(0);
+        cluster.stopDataNode(0);
+        Assertions.assertEquals(pipeline[2].getXferAddr(),
+            cluster.getDataNodes().get(0).getDatanodeId().getXferAddr(),
+            "the last pipeline member must survive");
+        out.write(2);
+        out.hflush();
+        DatanodeInfo[] recovered = dfsOut.getPipeline();
+        Assertions.assertEquals(1, recovered.length);
+        Assertions.assertEquals(pipeline[2], recovered[0]);
+      }
+      try (FSDataInputStream in = fs.open(file)) {
+        Assertions.assertEquals(1, in.read());
+        Assertions.assertEquals(2, in.read());
+        Assertions.assertEquals(-1, in.read());
+      }
+    } finally {
+      cluster.shutdown();
+    }
   }
 
   /**

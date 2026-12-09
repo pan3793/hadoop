@@ -37,6 +37,9 @@ public class TestExceptionHelper implements TestExecutionExceptionHandler {
       Throwable cause) throws Throwable {
     Method testMethod = context.getRequiredTestMethod();
     TestException testExceptionAnnotation = testMethod.getAnnotation(TestException.class);
+    if (testExceptionAnnotation == null) {
+      throw cause;
+    }
     try {
       if (testExceptionAnnotation != null) {
         Class<? extends Throwable> klass = testExceptionAnnotation.exception();

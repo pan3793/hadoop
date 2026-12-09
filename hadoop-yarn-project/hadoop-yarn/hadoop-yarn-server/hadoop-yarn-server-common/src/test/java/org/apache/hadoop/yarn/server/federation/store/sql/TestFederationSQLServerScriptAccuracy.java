@@ -22,6 +22,8 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 import java.sql.SQLException;
 import java.util.List;
 
@@ -49,6 +51,7 @@ public class TestFederationSQLServerScriptAccuracy extends FederationSQLAccuracy
 
     // get a list of tables
     List<String> tables = federationStateStore.getTables();
+    assertEquals(8, tables.size(), "Expected each SQL Server table definition");
     for (String table : tables) {
       federationStateStore.getConn().prepareStatement(table).execute();
     }

@@ -20,6 +20,7 @@ package org.apache.hadoop.hdfs;
 import static org.apache.hadoop.hdfs.client.HdfsClientConfigKeys.DFS_CLIENT_SOCKET_TIMEOUT_KEY;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -46,6 +47,7 @@ import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -1299,6 +1301,7 @@ public class TestDFSClientRetries {
       cluster.waitActive();
       final NamenodeProtocols spyNN = spy(cluster.getNameNodeRpc());
 
+      CompletableFuture<Thread> stubOwner = new CompletableFuture<>();
       doAnswer(new SleepFixedTimeAnswer(1500, testLatch)).when(spyNN).complete(
           anyString(), anyString(), any(ExtendedBlock.class), anyLong());
       DFSClient client = new DFSClient(null, spyNN, conf, null);
@@ -1309,21 +1312,22 @@ public class TestDFSClientRetries {
 
       out1.write(new byte[256]);
 
-      Thread closeThread = new Thread(new Runnable() {
-        @Override public void run() {
-          try {
-            //1. trigger get LeaseRenewer lock
-            Mockito.doThrow(new SocketTimeoutException()).when(spyNN)
-                .renewLease(Mockito.anyString(), any());
-          } catch (IOException e) {
-            e.printStackTrace();
-          }
+      Thread closeThread = new Thread(() -> {
+        try {
+          Mockito.doThrow(new SocketTimeoutException()).when(spyNN)
+              .renewLease(Mockito.anyString(), any());
+          stubOwner.complete(Thread.currentThread());
+        } catch (Throwable t) {
+          stubOwner.completeExceptionally(t);
         }
-      });
+      }, "renewLease-stubbing-worker");
       closeThread.start();
-
+      // Finish registration before close can issue its first addBlock call.
+      Thread registeredBy = stubOwner.get(10, TimeUnit.SECONDS);
       //2. trigger get DFSOutputStream lock
       out1.close();
+      assertSame(Thread.currentThread(), registeredBy,
+          "renewLease must be stubbed on the fixture thread");
 
     } finally {
       // Release any lease renewer thread parked in the injector above. If this
