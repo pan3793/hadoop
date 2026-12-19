@@ -24,11 +24,9 @@ cmake_policy(SET CMP0091 NEW)
 # Need this CMake policy for invoking target_link_libraries on a target in any directory.
 cmake_policy(SET CMP0079 NEW)
 
-project(hadoop_hdfs_native_client)
+project(hadoop_hdfs_native_client C)
 
 enable_testing()
-
-set(CMAKE_CXX_STANDARD 17)
 
 if (MSVC)
     # Instructs MSVC to use the static version of the runtime library.
@@ -112,8 +110,7 @@ function(build_libhdfs_test NAME LIBRARY)
             list(APPEND FILES ${CMAKE_SOURCE_DIR}/main/native/libhdfs-tests/${FIL})
         endif()
     endforeach()
-    add_executable("${NAME}_${LIBRARY}" $<TARGET_OBJECTS:x_platform_obj_c_api> $<TARGET_OBJECTS:x_platform_obj> ${FILES})
-    target_include_directories("${NAME}_${LIBRARY}" PRIVATE main/native/libhdfspp/lib)
+    add_executable("${NAME}_${LIBRARY}" ${FILES})
 endfunction()
 
 function(add_libhdfs_test NAME LIBRARY)
@@ -176,28 +173,6 @@ endif()
 add_subdirectory(main/native/libhdfs)
 add_subdirectory(main/native/libhdfs-tests)
 add_subdirectory(main/native/libhdfs-examples)
-
-# Temporary fix to disable Libhdfs++ build on older systems that do not support thread_local
-include(CheckCXXSourceCompiles)
-unset (THREAD_LOCAL_SUPPORTED CACHE)
-set (CMAKE_CXX_STANDARD 11)
-set (CMAKE_CXX_STANDARD_REQUIRED ON)
-set (CMAKE_REQUIRED_LIBRARIES ${CMAKE_THREAD_LIBS_INIT})
-check_cxx_source_compiles(
-    "#include <thread>
-    int main(void) {
-      thread_local int s;
-      return 0;
-    }"
-    THREAD_LOCAL_SUPPORTED)
-if (THREAD_LOCAL_SUPPORTED)
-    add_subdirectory(main/native/libhdfspp)
-else()
-    message(WARNING
-    "WARNING: Libhdfs++ library was not built because the required feature thread_local storage \
-    is not supported by your compiler. Known compilers that support this feature: GCC 4.8+, Visual Studio 2015+, \
-    Clang (community version 3.3+), Clang (version for Xcode 8+ and iOS 9+).")
-endif (THREAD_LOCAL_SUPPORTED)
 
 if(REQUIRE_LIBWEBHDFS)
     add_subdirectory(contrib/libwebhdfs)

@@ -90,12 +90,6 @@
       "libcurl-devel"
     ]
   },
-  "doxygen": {
-    "debian:12": "doxygen",
-    "debian:13": "doxygen",
-    "ubuntu:noble": "doxygen",
-    "ubuntu:noble::arch64": "doxygen"
-  },
   "dnf": {
     "rockylinux:8": "dnf"
   },
@@ -185,34 +179,9 @@
       "perl-devel"
     ]
   },
-  "protocol-buffers": {
-    "debian:12": [
-      "libprotobuf-dev",
-      "libprotoc-dev"
-    ],
-    "debian:13": [
-      "libprotobuf-dev",
-      "libprotoc-dev"
-    ],
-    "ubuntu:noble": [
-      "libprotobuf-dev",
-      "libprotoc-dev"
-    ],
-    "ubuntu:noble::arch64": [
-      "libprotobuf-dev",
-      "libprotoc-dev"
-    ]
-  },
   "procps": {
     "debian:12": "procps",
     "debian:13": "procps"
-  },
-  "sasl": {
-    "debian:12": "libsasl2-dev",
-    "debian:13": "libsasl2-dev",
-    "ubuntu:noble": "libsasl2-dev",
-    "ubuntu:noble::arch64": "libsasl2-dev",
-    "rockylinux:8": "cyrus-sasl-devel"
   },
   "snappy": {
     "debian:12": "libsnappy-dev",
@@ -365,13 +334,6 @@
     "ubuntu:noble": "unzip",
     "ubuntu:noble::arch64": "unzip",
     "rockylinux:8": "unzip"
-  },
-  "valgrind": {
-    "debian:12": "valgrind",
-    "debian:13": "valgrind",
-    "ubuntu:noble": "valgrind",
-    "ubuntu:noble::arch64": "valgrind",
-    "rockylinux:8": "valgrind"
   },
   "yasm": {
     "debian:12": "yasm",
