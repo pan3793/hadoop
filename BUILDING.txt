@@ -7,6 +7,7 @@ Requirements:
 * JDK 17
 * Maven 3.9.15 or later (optional, a compatible version is automatically downloaded if using ./mvnw)
 * CMake 3.19 or newer (if compiling native code)
+* C/C++ compiler supporting C++11, e.g., GCC, Clang, or Visual Studio (if compiling native code)
 * Zlib devel (if compiling native code)
 * openssl devel (if compiling native hadoop-pipes and to get the best HDFS encryption performance)
 * Linux FUSE (Filesystem in Userspace) version 2.6 or above (if compiling fuse_dfs)
