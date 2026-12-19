@@ -46,6 +46,7 @@ RUN yum update -y \
 RUN update-alternatives --set java java-17-openjdk.x86_64
 
 RUN dnf --enablerepo=powertools install -y \
+    doxygen \
     snappy-devel \
     yasm
 

@@ -90,6 +90,12 @@
       "libcurl-devel"
     ]
   },
+  "doxygen": {
+    "debian:12": "doxygen",
+    "debian:13": "doxygen",
+    "ubuntu:noble": "doxygen",
+    "ubuntu:noble::arch64": "doxygen"
+  },
   "dnf": {
     "rockylinux:8": "dnf"
   },
@@ -146,12 +152,6 @@
     "debian:13": "gnupg-agent",
     "ubuntu:noble": "gnupg-agent",
     "ubuntu:noble::arch64": "gnupg-agent"
-  },
-  "hugo": {
-    "debian:12": "hugo",
-    "debian:13": "hugo",
-    "ubuntu:noble": "hugo",
-    "ubuntu:noble::arch64": "hugo"
   },
   "libbcprov-java": {
     "debian:12": "libbcprov-java",
