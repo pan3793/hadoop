@@ -37,10 +37,6 @@ if (MSVC)
     # More info - https://docs.microsoft.com/en-us/cpp/porting/modifying-winver-and-win32-winnt?view=msvc-170
     set(NT_REQUIRED_VERSION 0x0A00)
     add_definitions(-D_WIN32_WINNT=${NT_REQUIRED_VERSION})
-
-    # Windows.h defines the "min" and "max" macros which conflicts with the std::min and std::max from C++ STL.
-    # Adding the below definition will disable this macro.
-    add_definitions(-DNOMINMAX)
 endif (MSVC)
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/../../../hadoop-common-project/hadoop-common)
