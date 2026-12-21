@@ -35,26 +35,26 @@ on:
   workflow_dispatch:
 
 jobs:
-  debian-13-java25-build:
+  rockylinux-8-java21-build:
     permissions:
       packages: write
     uses: ./.github/workflows/tmpl_build_and_test.yml
     with:
-      java: 25
-      os: debian_13
+      java: 21
+      os: rockylinux_8
       jobs: '[ "build" ]'
       write-java-cache: true
       save-build-artifacts: true
 
-  debian-13-java25-test:
+  rockylinux-8-java21-test:
     needs:
-      - debian-13-java25-build
+      - rockylinux-8-java21-build
     permissions:
       # GitHub validates the reusable workflow's permissions even when
       # the build-image job is skipped. See actions/runner#4151.
       packages: write
     uses: ./.github/workflows/tmpl_build_and_test.yml
     with:
-      java: 25
-      os: debian_13
+      java: 21
+      os: rockylinux_8
       jobs: '[ "test" ]'
