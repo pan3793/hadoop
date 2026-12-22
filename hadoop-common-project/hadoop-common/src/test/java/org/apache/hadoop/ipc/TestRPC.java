@@ -1409,10 +1409,22 @@ public class TestRPC extends TestRpcBase {
       // Wait for call1 and call2 to enter the handler.
       call1.get();
       call2.get();
-      assertEquals(0, rpcMetrics.getNumInProcessHandler());
+      // The handler leaves the call after completing it.
+      GenericTestUtils.waitFor(
+          () -> rpcMetrics.getNumInProcessHandler() == 0, 10, 10000);
     } finally {
       server.stop();
     }
+  }
+
+  /**
+   * The handler updates the metrics after sending the response, so a client
+   * can see the response first.
+   */
+  private static void waitForRpcCounter(Server server, String name,
+      long expected) throws Exception {
+    GenericTestUtils.waitFor(() -> getLongCounter(name,
+        getMetrics(server.getRpcMetrics().name())) >= expected, 10, 10000);
   }
 
   /**
@@ -1431,6 +1443,7 @@ public class TestRPC extends TestRpcBase {
       for (int i = 0; i < 10; i++) {
         proxy.ping(null, newEmptyRequest());
       }
+      waitForRpcCounter(server, "RpcCallSuccesses", 10);
       MetricsRecordBuilder rpcMetrics =
           getMetrics(server.getRpcMetrics().name());
       assertCounter("RpcCallSuccesses", 10L, rpcMetrics);
@@ -1446,6 +1459,8 @@ public class TestRPC extends TestRpcBase {
       }
       proxy.ping(null, newEmptyRequest());
 
+      waitForRpcCounter(server, "RpcCallSuccesses", 11);
+      waitForRpcCounter(server, "RpcQueueTimeNumOps", 13);
       rpcMetrics = getMetrics(server.getRpcMetrics().name());
       assertCounter("RpcCallSuccesses", 11L, rpcMetrics);
       assertCounter("RpcQueueTimeNumOps", 13L, rpcMetrics);
@@ -1471,6 +1486,8 @@ public class TestRPC extends TestRpcBase {
       proxy.lockAndSleep(null, newSleepRequest(10));
       proxy.lockAndSleep(null, newSleepRequest(12));
 
+      // RpcCallSuccesses is updated after the overall processing time.
+      waitForRpcCounter(server, "RpcCallSuccesses", 3);
       MetricsRecordBuilder rb = mockMetricsRecordBuilder();
       MutableRatesWithAggregation rates =
           server.rpcDetailedMetrics.getOverallRpcProcessingRates();
@@ -2028,6 +2045,8 @@ public class TestRPC extends TestRpcBase {
         proxy.echo(null, newEchoRequest("" + i));
         proxy2.echo(null, newEchoRequest("" + i));
       }
+      GenericTestUtils.waitFor(() -> server.getRpcMetrics()
+          .getProcessingSampleCount() >= 300, 10, 10000);
       MetricsRecordBuilder rpcMetrics =
           getMetrics(server.getRpcMetrics().name());
       assertEquals(0, getDoubleGauge("RpcLockWaitTimeAvgTime", rpcMetrics),
@@ -2040,6 +2059,9 @@ public class TestRPC extends TestRpcBase {
           rpcMetrics);
 
       proxy.lockAndSleep(null, newSleepRequest(5));
+      // Do not poll with snapshots, they reset the averages.
+      GenericTestUtils.waitFor(() -> server.getRpcMetrics()
+          .getRpcProcessingTime().changed(), 10, 10000);
       rpcMetrics = getMetrics(server.getRpcMetrics().name());
       assertGauge("RpcLockWaitTimeAvgTime",
           (double)(server.getRpcMetrics().getMetricsTimeUnit().convert(10L,
@@ -2051,10 +2073,9 @@ public class TestRPC extends TestRpcBase {
 
       assertTrue(getDoubleGauge("RpcProcessingTimeAvgTime", rpcMetrics)
           > 4000000D);
-      assertTrue(getDoubleGauge("RpcEnQueueTimeAvgTime", rpcMetrics)
-          > 4000D);
-      assertTrue(getDoubleGauge("RpcQueueTimeAvgTime", rpcMetrics)
-          > 4000D);
+      // These can be shorter than a few microseconds.
+      assertGaugeGt("RpcEnQueueTimeAvgTime", 0, rpcMetrics);
+      assertGaugeGt("RpcQueueTimeAvgTime", 0, rpcMetrics);
     } finally {
       if (proxy2 != null) {
         RPC.stopProxy(proxy2);
