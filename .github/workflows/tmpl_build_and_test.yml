@@ -245,23 +245,35 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - comment: hdfs-a
-            modules: '-pl :hadoop-hdfs -Dtest=TestCacheDirectives,TestCacheDirectivesWithViewDFS,TestFsVolumeList,TestObserverReadProxyProvider'
+          - comment: hdfs-cache
+            modules: '-pl :hadoop-hdfs -Dtest=TestCacheDirectives,TestCacheDirectivesWithViewDFS,TestFsVolumeList,TestObserverReadProxyProvider -Dsurefire.failIfNoSpecifiedTests=false'
             rounds: 6
-          - comment: hdfs-b
-            modules: '-pl :hadoop-hdfs -Dtest=TestDFSClientRetries,TestBalancerWithHANameNodes'
+          - comment: hdfs-client
+            modules: '-pl :hadoop-hdfs -Dtest=TestDFSClientRetries,TestBalancerWithHANameNodes -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 6
+          - comment: hdfs-balancer
+            modules: '-pl :hadoop-hdfs -Dtest=TestBalancer -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 6
+          - comment: hdfs-maintenance
+            modules: '-pl :hadoop-hdfs -Dtest=TestMaintenanceState,TestDataNodeErasureCodingMetrics -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 6
+          - comment: hdfs-misc
+            modules: '-pl :hadoop-hdfs -Dtest=TestDirectoryScanner,TestFileTruncate,TestWebHdfsDataLocality -Dsurefire.failIfNoSpecifiedTests=false'
             rounds: 6
           - comment: rbf
-            modules: '-pl :hadoop-hdfs-rbf -Dtest=TestRouterNamenodeHeartbeat,TestRouterAsyncRpcClient'
+            modules: '-pl :hadoop-hdfs-rbf -Dtest=TestRouterNamenodeHeartbeat,TestRouterAsyncRpcClient,TestRouterClientRejectOverload -Dsurefire.failIfNoSpecifiedTests=false'
             rounds: 6
           - comment: nm
-            modules: '-pl :hadoop-yarn-server-nodemanager -Dtest=TestLogAggregationService'
+            modules: '-pl :hadoop-yarn-server-nodemanager -Dtest=TestLogAggregationService,TestNodeManagerResync,TestNodeStatusUpdater,TestFederationInterceptor -Dsurefire.failIfNoSpecifiedTests=false'
             rounds: 6
-          - comment: common
-            modules: '-pl :hadoop-common -Dtest=org.apache.hadoop.ipc.TestRPC,TestDelegatingSSLSocketFactory'
+          - comment: yarn-rm
+            modules: '-pl :hadoop-yarn-server-common -pl :hadoop-yarn-client -pl :hadoop-yarn-server-resourcemanager -Dtest=TestPriorityRouterPolicy,TestAMRMClient,TestSchedulingWithAllocationRequestId,TestDelegationTokenRenewer -Dsurefire.failIfNoSpecifiedTests=false'
             rounds: 6
-          - comment: streaming
-            modules: '-pl :hadoop-streaming -Dtest=TestMultipleArchiveFiles'
+          - comment: yarn-router
+            modules: '-pl :hadoop-yarn-server-router -Dtest=TestFederationInterceptorREST,TestYarnFederationWithFairScheduler -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 6
+          - comment: common-streaming
+            modules: '-pl :hadoop-common -pl :hadoop-streaming -Dtest=org.apache.hadoop.ipc.TestRPC,TestDelegatingSSLSocketFactory,TestMultipleArchiveFiles -Dsurefire.failIfNoSpecifiedTests=false'
             rounds: 6
           - comment: catalog-gcp
             modules: '-pl :hadoop-yarn-applications-catalog-webapp -pl :hadoop-gcp'
@@ -307,7 +319,7 @@ jobs:
           for i in $(seq ${{ matrix.rounds }}); do
             echo "ROUND $i"
             find . -path '*/target/surefire-reports/*' -type f -delete
-            ./mvnw $MAVEN_ARGS ${{ matrix.modules }} test || { rc=1; echo "PROBE round=$i MAVEN FAILED"; }
+            ./mvnw $MAVEN_ARGS ${{ matrix.modules }} test --fail-at-end || { rc=1; echo "PROBE round=$i MAVEN FAILED"; }
             python3 .github/gha-tests/probe.py $i || rc=1
             mkdir -p probe/$i; find . -path './probe' -prune -o -path '*/surefire-reports/*' -type f -exec cp {} probe/$i/ \;
           done
