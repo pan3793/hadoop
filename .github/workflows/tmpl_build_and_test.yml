@@ -242,7 +242,7 @@ jobs:
       options: --init --user ${{ needs.precondition.outputs.uid }}
     strategy:
       fail-fast: false
-      max-parallel: 7
+      max-parallel: 8
       matrix:
         include:
           - comment: hdfs-a
@@ -266,6 +266,9 @@ jobs:
           - comment: catalog-gcp
             modules: '-pl :hadoop-yarn-applications-catalog-webapp -pl :hadoop-gcp'
             rounds: 1
+          - comment: cs-ui
+            modules: '-pl :hadoop-yarn-capacity-scheduler-ui'
+            rounds: 0
     steps:
       - name: Checkout Hadoop repository
         uses: actions/checkout@v6
@@ -309,6 +312,16 @@ jobs:
             mkdir -p probe/$i; find . -path './probe' -prune -o -path '*/surefire-reports/*' -type f -exec cp {} probe/$i/ \;
           done
           exit $rc
+      - name: Scheduler UI tests
+        if: matrix.comment == 'cs-ui'
+        shell: bash
+        run: |
+          ./mvnw $MAVEN_ARGS ${{ matrix.modules }} generate-resources
+          cd hadoop-yarn-project/hadoop-yarn/hadoop-yarn-capacity-scheduler-ui/target
+          W=$(dirname "$(find . -name vitest.config.ts -not -path '*/node_modules/*' | head -1)")
+          cd "$W"
+          export PATH="$PWD/node:$PATH"; node -v
+          time CI=true node node_modules/vitest/vitest.mjs run
       - name: Upload test logs
         if: failure()
         uses: actions/upload-artifact@v7
