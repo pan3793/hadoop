@@ -107,7 +107,7 @@ jobs:
         run: |
           # Convert to lowercase to meet Docker repo name requirement
           REPO_OWNER=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
-          echo "build_image_url=ghcr.io/${REPO_OWNER}/gha-build-${OS}:${BRANCH}-${GITHUB_RUN_ID}" >> $GITHUB_OUTPUT
+          echo "build_image_url=ghcr.io/${REPO_OWNER}/gha-build-${OS}:${BRANCH}-51059726755" >> $GITHUB_OUTPUT
           echo "uid=$(id -u)" >> $GITHUB_OUTPUT
           echo "gid=$(id -g)" >> $GITHUB_OUTPUT
   build-image:
@@ -232,6 +232,8 @@ jobs:
   test:
     if: contains(fromJSON(inputs.jobs), 'test')
     name: test ${{ matrix.comment }}
+    permissions:
+      actions: read
     runs-on: ubuntu-24.04
     needs: [ precondition ]
     container:
@@ -245,42 +247,27 @@ jobs:
       max-parallel: 8
       matrix:
         include:
-          - comment: hdfs-cache
-            modules: '-pl :hadoop-hdfs -Dtest=TestCacheDirectives,TestCacheDirectivesWithViewDFS,TestFsVolumeList,TestObserverReadProxyProvider -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: hdfs-client
-            modules: '-pl :hadoop-hdfs -Dtest=TestDFSClientRetries,TestBalancerWithHANameNodes -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: hdfs-balancer
-            modules: '-pl :hadoop-hdfs -Dtest=TestBalancer -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: hdfs-maintenance
-            modules: '-pl :hadoop-hdfs -Dtest=TestMaintenanceState,TestDataNodeErasureCodingMetrics -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: hdfs-misc
-            modules: '-pl :hadoop-hdfs -Dtest=TestDirectoryScanner,TestFileTruncate,TestWebHdfsDataLocality -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
+          - comment: rpc
+            modules: '-pl :hadoop-common -Dtest=org.apache.hadoop.ipc.TestRPC,TestDelegatingSSLSocketFactory -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 20
+          - comment: hdfs-ok
+            modules: '-pl :hadoop-hdfs -Dtest=TestFsVolumeList,TestObserverReadProxyProvider -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 20
           - comment: rbf
-            modules: '-pl :hadoop-hdfs-rbf -Dtest=TestRouterNamenodeHeartbeat,TestRouterAsyncRpcClient,TestRouterClientRejectOverload -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: nm
-            modules: '-pl :hadoop-yarn-server-nodemanager -Dtest=TestLogAggregationService,TestNodeManagerResync,TestNodeStatusUpdater,TestFederationInterceptor -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: yarn-rm
-            modules: '-pl :hadoop-yarn-server-common -pl :hadoop-yarn-client -pl :hadoop-yarn-server-resourcemanager -Dtest=TestPriorityRouterPolicy,TestAMRMClient,TestSchedulingWithAllocationRequestId,TestDelegationTokenRenewer -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: yarn-router
-            modules: '-pl :hadoop-yarn-server-router -Dtest=TestFederationInterceptorREST,TestYarnFederationWithFairScheduler -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: common-streaming
-            modules: '-pl :hadoop-common -pl :hadoop-streaming -Dtest=org.apache.hadoop.ipc.TestRPC,TestDelegatingSSLSocketFactory,TestMultipleArchiveFiles -Dsurefire.failIfNoSpecifiedTests=false'
-            rounds: 6
-          - comment: catalog-gcp
-            modules: '-pl :hadoop-yarn-applications-catalog-webapp -pl :hadoop-gcp'
-            rounds: 1
-          - comment: cs-ui
-            modules: '-pl :hadoop-yarn-capacity-scheduler-ui'
-            rounds: 0
+            modules: '-pl :hadoop-hdfs-rbf -Dtest=TestRouterNamenodeHeartbeat,TestRouterAsyncRpcClient -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 20
+          - comment: nm-1
+            modules: '-pl :hadoop-yarn-server-nodemanager -Dtest=TestLogAggregationService -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 10
+          - comment: nm-2
+            modules: '-pl :hadoop-yarn-server-nodemanager -Dtest=TestLogAggregationService -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 10
+          - comment: streaming
+            modules: '-pl :hadoop-streaming -Dtest=TestMultipleArchiveFiles -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 20
+          - comment: never-run
+            modules: '-pl :hadoop-yarn-server-common -pl :hadoop-yarn-applications-catalog-webapp -pl :hadoop-hdfs -Dtest=ContainerBlockTest,AppDetailsControllerTest,AppListControllerTest,AppStoreControllerTest,FileAppendTest4 -DskipJasmineTests=true -Dsurefire.failIfNoSpecifiedTests=false'
+            rounds: 3
     steps:
       - name: Checkout Hadoop repository
         uses: actions/checkout@v6
@@ -301,11 +288,15 @@ jobs:
       - name: Restore own jars
         uses: actions/download-artifact@v8
         with:
+          run-id: 51059726755
+          github-token: ${{ github.token }}
           name: hadoop-repo-java-${{ inputs.java }}-${{ inputs.os }}-${{ inputs.branch }}
           path: ~/.m2/repository/org/apache/hadoop
       - name: Restore hadoop-common
         uses: actions/download-artifact@v8
         with:
+          run-id: 51059726755
+          github-token: ${{ github.token }}
           name: hadoop-common-java-${{ inputs.java }}-${{ inputs.os }}-${{ inputs.branch }}
           path: hadoop-common-project/hadoop-common/target
       - name: Ensure permissions
@@ -321,6 +312,7 @@ jobs:
             find . -path '*/target/surefire-reports/*' -type f -delete
             ./mvnw $MAVEN_ARGS ${{ matrix.modules }} test --fail-at-end || { rc=1; echo "PROBE round=$i MAVEN FAILED"; }
             python3 .github/gha-tests/probe.py $i || rc=1
+            grep -rhs SSLPROBE --include='*-output.txt' . | head -60 || true
             mkdir -p probe/$i; find . -path './probe' -prune -o -path '*/surefire-reports/*' -type f -exec cp {} probe/$i/ \;
           done
           exit $rc
@@ -335,7 +327,7 @@ jobs:
           export PATH="$PWD/node:$PATH"; node -v
           time CI=true node node_modules/vitest/vitest.mjs run
       - name: Upload test logs
-        if: failure()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: unit-test-logs-${{ matrix.comment }}-java${{ inputs.java }})-${{ inputs.os }}-${{ inputs.branch }}

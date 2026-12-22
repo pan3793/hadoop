@@ -48,6 +48,12 @@ public class TestDelegatingSSLSocketFactory {
     } catch (IOException e) {
       // if this is caused by a wildfly version error, downgrade to an assume
       final Throwable cause = e.getCause();
+      System.out.println("SSLPROBE java.library.path=" + System.getProperty("java.library.path"));
+      java.io.StringWriter w = new java.io.StringWriter();
+      e.printStackTrace(new java.io.PrintWriter(w));
+      for (String l : w.toString().split("\n")) {
+        System.out.println("SSLPROBE " + l);
+      }
       Assertions.assertThat(cause)
               .describedAs("Cause of %s: %s", e, cause)
               .isInstanceOf(NoSuchAlgorithmException.class);
